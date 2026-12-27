@@ -8,11 +8,13 @@ class MapViewToggle extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.compact = false,
+    this.satelliteLabel,
   });
 
   final ParaglidingMapViewType value;
   final ValueChanged<ParaglidingMapViewType> onChanged;
   final bool compact;
+  final String? satelliteLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +54,9 @@ class MapViewToggle extends StatelessWidget {
                   borderRadius: BorderRadius.circular(compact ? 11 : 14),
                 ),
                 child: Text(
-                  type.label,
+                  type == ParaglidingMapViewType.satellite
+                      ? satelliteLabel ?? type.label
+                      : type.label,
                   style: (compact
                           ? theme.textTheme.labelMedium
                           : theme.textTheme.labelLarge)

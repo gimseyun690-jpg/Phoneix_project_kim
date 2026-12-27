@@ -9,15 +9,6 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import '../core/flight_analysis_replay.dart';
 import '../core/map_view_type.dart';
 
-enum _AutoReplayCameraStage {
-  introOverview,
-  takeoffFocus,
-  thermalFocus,
-  cruiseFollow,
-  landingFocus,
-  summaryOverview,
-}
-
 class FlightAnalysis3DView extends StatefulWidget {
   const FlightAnalysis3DView({
     super.key,
@@ -28,7 +19,6 @@ class FlightAnalysis3DView extends StatefulWidget {
     required this.autoDirectorEnabled,
     this.siteLatitude,
     this.siteLongitude,
-    this.siteLabel,
     this.rangeStartIndex,
     this.rangeEndIndex,
     this.playbackProgress,
@@ -43,7 +33,6 @@ class FlightAnalysis3DView extends StatefulWidget {
   final bool autoDirectorEnabled;
   final double? siteLatitude;
   final double? siteLongitude;
-  final String? siteLabel;
   final int? rangeStartIndex;
   final int? rangeEndIndex;
   final double? playbackProgress;
@@ -55,10 +44,10 @@ class FlightAnalysis3DView extends StatefulWidget {
 }
 
 class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
-  static const double _followPitch = 68;
-  static const double _cinematicPitch = 80;
-  static const double _sidePitch = 84;
-  static const double _terrainExaggeration = 1.38;
+  static const double _followPitch = 55;
+  static const double _cinematicPitch = 59;
+  static const double _sidePitch = 62;
+  static const double _terrainExaggeration = 1.18;
   static const String _demSourceId = 'analysis-dem';
   static const String _routeSourceId = 'analysis-route';
   static const String _routeShadowLayerId = 'analysis-route-shadow';
@@ -78,10 +67,54 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
 
   MapboxMap? _mapboxMap;
   bool _styleReady = false;
+  bool _reportedError = false;
+  bool _routeReady = false;
+  bool _updatingProgress = false;
+  bool _progressPending = false;
+  bool _projecting = false;
+  bool _projectPending = false;
+
+  FlightReplayFrame get _sample => widget.playbackProgress == null
+      ? widget.replayData.frames[_safeCurrentIndex]
+      : widget.replayData.sampleFrameForProgress(widget.playbackProgress!);
+  double get _distanceProgress => widget.replayData.distanceProgress(_sample);
+
+  Future<void> _updateProgress() async {
+    final style = _mapboxMap?.style;
+    if (!mounted || !_styleReady || !_routeReady || style == null) return;
+    if (_updatingProgress) {
+      _progressPending = true;
+      return;
+    }
+    _updatingProgress = true;
+    try {
+      do {
+        _progressPending = false;
+        final trim = [_distanceProgress, 1.0];
+        final active = <Object>[
+          '<=',
+          ['get', 'segmentIndex'],
+          _safeCurrentIndex.toDouble()
+        ];
+        await Future.wait([
+          for (final id in [_routeProgressGlowLayerId, _routeProgressLayerId])
+            style.setStyleLayerProperty(id, 'line-trim-offset', trim),
+          if (_terrainAlignment.hasUsableSamples)
+            for (final id in [
+              _elevatedRouteProgressGlowLayerId,
+              _elevatedRouteProgressLayerId
+            ])
+              style.setStyleLayerProperty(id, 'filter', active),
+        ]);
+      } while (_progressPending && mounted && _routeReady);
+    } finally {
+      _updatingProgress = false;
+    }
+  }
+
   int _projectionRequestId = 0;
   List<Offset?> _groundPoints = const [];
-  Offset? _siteScreenPoint;
-  double _cameraPitch = 0;
+  Offset? _markerPoint;
   double? _lastMotionBearing;
   final Map<int, double> _terrainElevationCache = <int, double>{};
   FlightReplayTerrainAlignment _terrainAlignment =
@@ -107,27 +140,37 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   void didUpdateWidget(covariant FlightAnalysis3DView oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (_mapboxMap == null) {
-      return;
-    }
-
     if (oldWidget.mapViewType != widget.mapViewType) {
+      // A new keyed MapWidget owns the next style. Invalidate the old one.
+      _mapboxMap = null;
+      _projectionRequestId++;
+      _routeReady = false;
+      _reportedError = false;
+      _groundPoints = const [];
+      _markerPoint = null;
+      _lastMotionBearing = null;
       _styleReady = false;
       _terrainElevationCache.clear();
       _terrainAlignment = FlightReplayTerrainAlignment.empty;
       _lastTerrainSampleAt = null;
-      _mapboxMap!.loadStyleURI(_styleUri(widget.mapViewType));
       return;
     }
+
+    if (_mapboxMap == null) return;
 
     final replayDataChanged =
         oldWidget.replayData.frames != widget.replayData.frames;
     if (replayDataChanged && _styleReady) {
+      _projectionRequestId++;
+      _groundPoints = const [];
+      _markerPoint = null;
+      _routeReady = false;
       _lastMotionBearing = null;
       _terrainElevationCache.clear();
       _terrainAlignment = FlightReplayTerrainAlignment.empty;
       _lastTerrainSampleAt = null;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || !_styleReady) return;
         await _updateRouteSource();
         await _syncCamera(force: true);
       });
@@ -148,14 +191,17 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
     if ((currentIndexChanged || rangeChanged || playbackProgressChanged) &&
         _styleReady) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _syncRouteLayers();
+        if (!mounted) return;
+        _updateProgress();
+        if (!widget.autoDirectorEnabled) _refreshProjection();
       });
     }
 
     if (cameraModeChanged ||
         autoDirectorChanged ||
         rangeChanged ||
-        (currentIndexChanged &&
+        oldWidget.isPlaying != widget.isPlaying ||
+        ((currentIndexChanged || playbackProgressChanged) &&
             (widget.autoDirectorEnabled ||
                 widget.cameraMode == FlightReplayCameraMode.follow ||
                 widget.cameraMode == FlightReplayCameraMode.perspective ||
@@ -170,6 +216,9 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   @override
   void dispose() {
     _projectionRequestId += 1;
+    _mapboxMap = null;
+    _styleReady = false;
+    _routeReady = false;
     super.dispose();
   }
 
@@ -197,7 +246,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
               styleUri: _styleUri(widget.mapViewType),
               cameraOptions: CameraOptions(
                 center: initialCenter,
-                zoom: 14.6,
+                zoom: 13.5,
                 pitch: widget.cameraMode == FlightReplayCameraMode.topDown
                     ? 0
                     : widget.cameraMode == FlightReplayCameraMode.sideView
@@ -209,17 +258,20 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
               ),
               onMapCreated: _onMapCreated,
               onStyleLoadedListener: _onStyleLoaded,
+              onCameraChangeListener: (_) => _refreshProjection(),
               onMapIdleListener: (_) => _refreshProjection(),
+              onMapLoadErrorListener: (e) {
+                if (!_reportedError) {
+                  _reportedError = true;
+                  final status =
+                      RegExp(r'\b[45]\d\d\b').firstMatch(e.message)?.group(0);
+                  debugPrint('Replay map error: ${e.type} ${status ?? ""}');
+                }
+              },
             ),
             IgnorePointer(
-              child: _FlightReplayAltitudeOverlay(
-                replayData: replayData,
-                terrainAlignment: _terrainAlignment,
-                groundPoints: _groundPoints,
-                currentIndex: widget.currentIndex,
-                pitch: _cameraPitch,
-                sitePoint: _siteScreenPoint,
-                siteLabel: widget.siteLabel,
+              child: CustomPaint(
+                painter: _FlightPositionPainter(_markerPoint),
               ),
             ),
             IgnorePointer(
@@ -255,11 +307,97 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   }
 
   Future<void> _onMapCreated(MapboxMap mapboxMap) async {
+    if (!mounted) return;
     _mapboxMap = mapboxMap;
+    if (widget.mapViewType != ParaglidingMapViewType.standard) {
+      // Terrain and shading share a single elevation source.
+      await mapboxMap.loadStyleJson(jsonEncode({
+        'version': 8,
+        'sources': {
+          _demSourceId: {
+            'type': 'raster-dem',
+            'url': 'mapbox://mapbox.mapbox-terrain-dem-v1',
+            'tileSize': 512,
+            'maxzoom': 13,
+            'encoding': 'mapbox'
+          },
+          _routeSourceId: {
+            'type': 'geojson',
+            'data': jsonDecode(_routeGeoJson()),
+            'lineMetrics': true,
+            'tolerance': 0.18
+          },
+        },
+        'terrain': {
+          'source': _demSourceId,
+          'exaggeration': _terrainExaggeration
+        },
+        'layers': [
+          {
+            'id': 'terrain-background',
+            'type': 'background',
+            'paint': {'background-color': '#4C8384'}
+          },
+          {
+            'id': _hillshadeLayerId,
+            'type': 'hillshade',
+            'source': _demSourceId,
+            'paint': {
+              'hillshade-illumination-anchor': 'map',
+              'hillshade-illumination-direction': 305,
+              'hillshade-highlight-color': '#D1ECDA',
+              'hillshade-shadow-color': '#081B30',
+              'hillshade-accent-color': '#25605C',
+              'hillshade-exaggeration': 0.91
+            }
+          },
+          {
+            'id': 'outline',
+            'type': 'line',
+            'source': _routeSourceId,
+            'layout': {'line-cap': 'round', 'line-join': 'round'},
+            'paint': {
+              'line-opacity': 0.82,
+              'line-color': '#062639',
+              'line-width': 7.0
+            }
+          },
+          {
+            'id': 'baseline',
+            'type': 'line',
+            'source': _routeSourceId,
+            'layout': {'line-cap': 'round', 'line-join': 'round'},
+            'paint': {
+              'line-opacity': 0.93,
+              'line-color': '#70F6E0',
+              'line-width': 3.5
+            }
+          },
+        ],
+      }));
+      if (!mounted || _mapboxMap != mapboxMap) return;
+      _styleReady = true;
+      await _updateRouteSource();
+    }
+    if (!mounted || _mapboxMap != mapboxMap) return;
+    final inset = widget.height > 520 ? 220.0 : 10.0;
+    await mapboxMap.logo
+        .updateSettings(LogoSettings(marginBottom: inset, marginLeft: 12));
+    await mapboxMap.attribution.updateSettings(AttributionSettings(
+        position: OrnamentPosition.BOTTOM_RIGHT,
+        marginBottom: inset,
+        marginRight: 12));
+    await mapboxMap.scaleBar.updateSettings(ScaleBarSettings(enabled: false));
+    await mapboxMap.compass.updateSettings(CompassSettings(enabled: false));
     await _syncCamera(force: true);
   }
 
   Future<void> _onStyleLoaded(StyleLoadedEventData _) async {
+    if (!mounted ||
+        _styleReady ||
+        widget.mapViewType != ParaglidingMapViewType.standard) {
+      return;
+    }
     _styleReady = true;
     await _configureStyle();
     await _syncCamera(force: true);
@@ -297,7 +435,8 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         id: _demSourceId,
         url: 'mapbox://mapbox.mapbox-terrain-dem-v1',
         tileSize: 512,
-        maxzoom: 14,
+        maxzoom: 13,
+        prefetchZoomDelta: 0,
         encoding: Encoding.MAPBOX,
       ),
     );
@@ -336,10 +475,10 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         id: _hillshadeLayerId,
         sourceId: _demSourceId,
         slot: LayerSlot.BOTTOM,
-        hillshadeExaggeration: 0.46,
-        hillshadeHighlightColor: const Color(0xFFEEF5FA).toARGB32(),
-        hillshadeShadowColor: const Color(0xFF0C1722).toARGB32(),
-        hillshadeAccentColor: const Color(0xFF4C7DA0).toARGB32(),
+        hillshadeExaggeration: 0.66,
+        hillshadeHighlightColor: const Color(0xFFECFFF4).toARGB32(),
+        hillshadeShadowColor: const Color(0xFF061626).toARGB32(),
+        hillshadeAccentColor: const Color(0xFF39695F).toARGB32(),
         hillshadeIlluminationAnchor: HillshadeIlluminationAnchor.MAP,
       ),
     );
@@ -351,6 +490,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       return;
     }
 
+    _routeReady = false;
     await _updateGeoJsonSource(
       id: _routeSourceId,
       data: _routeGeoJson(),
@@ -374,6 +514,8 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
     }
 
     await _syncRouteLayers();
+    _routeReady = true;
+    await _updateProgress();
   }
 
   Future<void> _updateGeoJsonSource({
@@ -418,9 +560,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       return;
     }
 
-    final progress = (widget.playbackProgress ??
-            replayData.frames[_safeCurrentIndex].progress)
-        .clamp(0.0, 1.0);
+    final progress = _distanceProgress;
     final activeFilter = <Object>[
       '<=',
       ['get', 'segmentIndex'],
@@ -430,7 +570,6 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       LineLayer(
         id: _routeShadowLayerId,
         sourceId: _routeSourceId,
-        slot: LayerSlot.MIDDLE,
         lineJoin: LineJoin.ROUND,
         lineCap: LineCap.ROUND,
         lineColor: const Color(0x3A142433).toARGB32(),
@@ -443,39 +582,36 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       LineLayer(
         id: _routeLayerId,
         sourceId: _routeSourceId,
-        slot: LayerSlot.MIDDLE,
         lineJoin: LineJoin.ROUND,
         lineCap: LineCap.ROUND,
-        lineWidth: 4.2,
+        lineWidth: 3.6,
         lineOpacity: 0.88,
-        lineGradientExpression: _routeGradientExpression(),
+        lineColor: const Color(0xFF71E2E0).toARGB32(),
       ),
     );
     await _ensureRouteLayer(
       LineLayer(
         id: _routeProgressGlowLayerId,
         sourceId: _routeSourceId,
-        slot: LayerSlot.MIDDLE,
         lineJoin: LineJoin.ROUND,
         lineCap: LineCap.ROUND,
         lineColor: const Color(0x80A7F3FF).toARGB32(),
         lineWidth: 11.0,
         lineOpacity: 0.82,
         lineBlur: 1.4,
-        lineTrimOffset: [0.0, progress],
+        lineTrimOffset: [progress, 1.0],
       ),
     );
     await _ensureRouteLayer(
       LineLayer(
         id: _routeProgressLayerId,
         sourceId: _routeSourceId,
-        slot: LayerSlot.MIDDLE,
         lineJoin: LineJoin.ROUND,
         lineCap: LineCap.ROUND,
-        lineWidth: 5.2,
+        lineWidth: 4.6,
         lineOpacity: 0.96,
-        lineGradientExpression: _progressGradientExpression(),
-        lineTrimOffset: [0.0, progress],
+        lineColor: const Color(0xFFFFC072).toARGB32(),
+        lineTrimOffset: [progress, 1.0],
       ),
     );
 
@@ -485,7 +621,6 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         LineLayer(
           id: _elevatedRouteGlowLayerId,
           sourceId: _elevatedRouteSourceId,
-          slot: LayerSlot.MIDDLE,
           lineJoin: LineJoin.ROUND,
           lineCap: LineCap.ROUND,
           lineWidth: 7.6,
@@ -500,7 +635,6 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         LineLayer(
           id: _elevatedRouteLayerId,
           sourceId: _elevatedRouteSourceId,
-          slot: LayerSlot.MIDDLE,
           lineJoin: LineJoin.ROUND,
           lineCap: LineCap.ROUND,
           lineWidth: 3.8,
@@ -514,7 +648,6 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         LineLayer(
           id: _elevatedRouteProgressGlowLayerId,
           sourceId: _elevatedRouteSourceId,
-          slot: LayerSlot.MIDDLE,
           filter: activeFilter,
           lineJoin: LineJoin.ROUND,
           lineCap: LineCap.ROUND,
@@ -530,7 +663,6 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         LineLayer(
           id: _elevatedRouteProgressLayerId,
           sourceId: _elevatedRouteSourceId,
-          slot: LayerSlot.MIDDLE,
           filter: activeFilter,
           lineJoin: LineJoin.ROUND,
           lineCap: LineCap.ROUND,
@@ -568,7 +700,10 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   Future<void> _syncCamera({bool force = false}) async {
     final mapboxMap = _mapboxMap;
     final replayData = widget.replayData;
-    if (mapboxMap == null || !_styleReady || !replayData.hasFrames) {
+    if (!mounted ||
+        mapboxMap == null ||
+        !_styleReady ||
+        !replayData.hasFrames) {
       return;
     }
 
@@ -577,9 +712,9 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       return;
     }
 
-    final currentFrame = replayData.frames[_safeCurrentIndex];
+    final currentFrame = _sample;
     final animation = MapAnimationOptions(
-      duration: force ? 780 : 520,
+      duration: widget.isPlaying ? 80 : (force ? 780 : 520),
     );
 
     switch (widget.cameraMode) {
@@ -648,7 +783,8 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
             pitch: _cinematicPitch,
             padding: MbxEdgeInsets(top: 56, left: 18, bottom: 232, right: 18),
           ),
-          MapAnimationOptions(duration: force ? 940 : 620),
+          MapAnimationOptions(
+              duration: widget.isPlaying ? 80 : (force ? 940 : 620)),
         );
       case FlightReplayCameraMode.sideView:
         final leadIndex = replayData.futureFrameIndex(
@@ -675,130 +811,42 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
             pitch: _sidePitch,
             padding: MbxEdgeInsets(top: 54, left: 16, bottom: 224, right: 16),
           ),
-          MapAnimationOptions(duration: force ? 980 : 660),
+          MapAnimationOptions(
+              duration: widget.isPlaying ? 80 : (force ? 980 : 660)),
         );
     }
 
     await _refreshProjection();
   }
 
+  // Use a stable course while circling. Progress follows time, even across
+  // sparse fixes. Starting a long easing animation at each fix can stall the camera.
   Future<void> _syncAutoDirectedCamera({bool force = false}) async {
-    final mapboxMap = _mapboxMap;
-    final replayData = widget.replayData;
-    if (mapboxMap == null || !_styleReady || !replayData.hasFrames) {
+    final map = _mapboxMap;
+    if (!mounted ||
+        map == null ||
+        !_styleReady ||
+        !widget.replayData.hasFrames) {
       return;
     }
-
-    final currentFrame = replayData.frames[_safeCurrentIndex];
-    final stage = _autoStageForCurrentFrame(replayData, currentFrame);
-    final leadIndex = switch (stage) {
-      _AutoReplayCameraStage.thermalFocus => replayData.futureFrameIndex(
-          _safeCurrentIndex,
-          minimumLeadFrames: 3,
-          maximumLeadFrames: 10,
-        ),
-      _AutoReplayCameraStage.takeoffFocus => replayData.futureFrameIndex(
-          _safeCurrentIndex,
-          minimumLeadFrames: 6,
-          maximumLeadFrames: 14,
-        ),
-      _AutoReplayCameraStage.landingFocus => replayData.futureFrameIndex(
-          _safeCurrentIndex,
-          minimumLeadFrames: 2,
-          maximumLeadFrames: 8,
-        ),
-      _AutoReplayCameraStage.introOverview => replayData.futureFrameIndex(
-          _safeCurrentIndex,
-          minimumLeadFrames: 10,
-          maximumLeadFrames: 18,
-        ),
-      _AutoReplayCameraStage.summaryOverview => replayData.futureFrameIndex(
-          _safeCurrentIndex,
-          minimumLeadFrames: 6,
-          maximumLeadFrames: 12,
-        ),
-      _AutoReplayCameraStage.cruiseFollow => replayData.futureFrameIndex(
-          _safeCurrentIndex,
-          minimumLeadFrames: 8,
-          maximumLeadFrames: 22,
-        ),
-    };
-
-    final leadFrame = replayData.frames[leadIndex];
-    final bearing = _motionBearing(
-      replayData,
-      leadIndex: leadIndex,
-      currentFrame: currentFrame,
-      smoothing: force ? 0.82 : 0.44,
+    final pose = widget.replayData.trackingCamera(
+      _sample,
+      startIndex: _safeRangeStartIndex,
+      endIndex: _safeRangeEndIndex,
     );
-
-    switch (stage) {
-      case _AutoReplayCameraStage.introOverview:
-        await _fitToRoute(
-          pitch: 66,
-          bearing: bearing,
-          maxZoom: 15.4,
-          duration: force ? 980 : 720,
-          startIndex: _safeRangeStartIndex,
-          endIndex: _safeRangeEndIndex,
-          padding: MbxEdgeInsets(top: 58, left: 32, bottom: 112, right: 32),
-        );
-      case _AutoReplayCameraStage.takeoffFocus:
-        await mapboxMap.easeTo(
-          CameraOptions(
-            center: _blendedFocusPoint(currentFrame, leadFrame, weight: 0.70),
-            zoom: 15.1,
-            bearing: _blendBearing(bearing, bearing + 26, 0.22),
-            pitch: 80,
-            padding: MbxEdgeInsets(top: 64, left: 18, bottom: 224, right: 18),
-          ),
-          MapAnimationOptions(duration: force ? 920 : 620),
-        );
-      case _AutoReplayCameraStage.thermalFocus:
-        await mapboxMap.easeTo(
-          CameraOptions(
-            center: _blendedFocusPoint(currentFrame, leadFrame, weight: 0.42),
-            zoom: 14.95,
-            bearing: _blendBearing(bearing, bearing + 28, 0.36),
-            pitch: 80,
-            padding: MbxEdgeInsets(top: 62, left: 16, bottom: 220, right: 16),
-          ),
-          MapAnimationOptions(duration: force ? 860 : 560),
-        );
-      case _AutoReplayCameraStage.cruiseFollow:
-        await mapboxMap.easeTo(
-          CameraOptions(
-            center: _blendedFocusPoint(currentFrame, leadFrame, weight: 0.78),
-            zoom: _zoomForFrame(currentFrame, cinematic: true),
-            bearing: _blendBearing(bearing, bearing + 10, 0.10),
-            pitch: _cinematicPitch,
-            padding: MbxEdgeInsets(top: 56, left: 16, bottom: 232, right: 16),
-          ),
-          MapAnimationOptions(duration: force ? 900 : 600),
-        );
-      case _AutoReplayCameraStage.landingFocus:
-        await mapboxMap.easeTo(
-          CameraOptions(
-            center: _blendedFocusPoint(currentFrame, leadFrame, weight: 0.58),
-            zoom: 14.9,
-            bearing: _blendBearing(bearing, 0, 0.20),
-            pitch: 64,
-            padding: MbxEdgeInsets(top: 68, left: 20, bottom: 214, right: 20),
-          ),
-          MapAnimationOptions(duration: force ? 820 : 560),
-        );
-      case _AutoReplayCameraStage.summaryOverview:
-        await _fitToRoute(
-          pitch: 54,
-          bearing: bearing,
-          maxZoom: 15.6,
-          duration: force ? 920 : 680,
-          startIndex: _safeRangeStartIndex,
-          endIndex: _safeRangeEndIndex,
-          padding: MbxEdgeInsets(top: 54, left: 30, bottom: 108, right: 30),
-        );
+    final options = CameraOptions(
+      center: Point(coordinates: Position(pose.longitude, pose.latitude)),
+      pitch: pose.pitch,
+      bearing: pose.bearing,
+      zoom: pose.zoom,
+      padding: MbxEdgeInsets(top: 58, left: 14, bottom: 126, right: 14),
+    );
+    if (widget.isPlaying) {
+      await map.setCamera(options);
+    } else {
+      await map.easeTo(
+          options, MapAnimationOptions(duration: force ? 550 : 320));
     }
-
     await _refreshProjection();
   }
 
@@ -844,38 +892,6 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       ),
       MapAnimationOptions(duration: duration),
     );
-  }
-
-  List<Object> _routeGradientExpression() {
-    return const [
-      'interpolate',
-      ['linear'],
-      ['line-progress'],
-      0.0,
-      ['rgba', 91, 192, 235, 0.82],
-      0.42,
-      ['rgba', 67, 97, 238, 0.88],
-      0.78,
-      ['rgba', 244, 162, 97, 0.92],
-      1.0,
-      ['rgba', 231, 111, 81, 0.94],
-    ];
-  }
-
-  List<Object> _progressGradientExpression() {
-    return const [
-      'interpolate',
-      ['linear'],
-      ['line-progress'],
-      0.0,
-      ['rgba', 255, 255, 255, 0.92],
-      0.42,
-      ['rgba', 167, 243, 255, 0.96],
-      0.82,
-      ['rgba', 94, 203, 255, 1.0],
-      1.0,
-      ['rgba', 67, 97, 238, 1.0],
-    ];
   }
 
   List<Object> _elevatedRouteColorExpression() {
@@ -938,8 +954,8 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
     required bool cinematic,
   }) {
     final speedRatio = (frame.speedMps / 15.0).clamp(0.0, 1.0);
-    final start = cinematic ? 15.4 : 16.0;
-    final end = cinematic ? 14.6 : 15.2;
+    final start = cinematic ? 14.0 : 14.2;
+    final end = cinematic ? 13.5 : 13.7;
     return ui.lerpDouble(start, end, speedRatio) ?? start;
   }
 
@@ -987,44 +1003,24 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
         .toInt();
   }
 
-  double get _rangeProgress {
-    final span = math.max(1, _safeRangeEndIndex - _safeRangeStartIndex);
-    return ((_safeCurrentIndex - _safeRangeStartIndex) / span).clamp(0.0, 1.0);
-  }
-
-  _AutoReplayCameraStage _autoStageForCurrentFrame(
-    FlightReplayData replayData,
-    FlightReplayFrame currentFrame,
-  ) {
-    final rangeProgress = _rangeProgress;
-    final onThermal = replayData.thermalSegments.any(
-      (segment) =>
-          _safeCurrentIndex >= segment.startIndex &&
-          _safeCurrentIndex <= segment.endIndex,
-    );
-    final nearHighestPoint =
-        (_safeCurrentIndex - replayData.highestFrameIndex).abs() <= 2;
-
-    if (!widget.isPlaying && rangeProgress >= 0.96) {
-      return _AutoReplayCameraStage.summaryOverview;
-    }
-    if (rangeProgress <= 0.08) {
-      return _AutoReplayCameraStage.introOverview;
-    }
-    if (_safeCurrentIndex <= replayData.takeoffFrameIndex + 3) {
-      return _AutoReplayCameraStage.takeoffFocus;
-    }
-    if (onThermal || nearHighestPoint) {
-      return _AutoReplayCameraStage.thermalFocus;
-    }
-    if (_safeCurrentIndex >= replayData.landingFrameIndex ||
-        rangeProgress >= 0.88) {
-      return _AutoReplayCameraStage.landingFocus;
-    }
-    return _AutoReplayCameraStage.cruiseFollow;
-  }
-
   Future<void> _refreshProjection() async {
+    if (!mounted || !_styleReady) return;
+    if (_projecting) {
+      _projectPending = true;
+      return;
+    }
+    _projecting = true;
+    try {
+      do {
+        _projectPending = false;
+        await _projectCurrent();
+      } while (mounted && _projectPending);
+    } finally {
+      _projecting = false;
+    }
+  }
+
+  Future<void> _projectCurrent() async {
     final mapboxMap = _mapboxMap;
     final replayData = widget.replayData;
     if (mapboxMap == null || !_styleReady || replayData.frames.isEmpty) {
@@ -1032,37 +1028,26 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
     }
 
     final requestId = ++_projectionRequestId;
-    final coordinates = replayData.frames
-        .map((frame) => _pointFromFrame(frame))
-        .toList(growable: false);
-
+    final moving = widget.isPlaying;
+    final coordinates = <Point>[
+      _pointFromFrame(_sample),
+      if (!moving)
+        for (final frame in replayData.frames) _pointFromFrame(frame),
+    ];
     final pixels = await mapboxMap.pixelsForCoordinates(coordinates);
-    final cameraState = await mapboxMap.getCameraState();
-    ScreenCoordinate? sitePixel;
-    if (_sitePoint != null) {
-      sitePixel = await mapboxMap.pixelForCoordinate(_sitePoint!);
+    if (!mounted || requestId != _projectionRequestId || pixels.isEmpty) return;
+    Offset? projected(ScreenCoordinate? p) =>
+        p == null ? null : Offset(p.x, p.y);
+    // Only a paused map needs screen coordinates for terrain sampling.
+    if (moving != widget.isPlaying) return;
+    if (!moving && pixels.length == replayData.frames.length + 1) {
+      _groundPoints = pixels.skip(1).map(projected).toList(growable: false);
     }
-
-    if (!mounted || requestId != _projectionRequestId) {
-      return;
+    final marker = projected(pixels.first);
+    if (_markerPoint != marker) {
+      setState(() => _markerPoint = marker);
     }
-
-    final projectedPoints = <Offset?>[];
-    for (final pixel in pixels) {
-      if (pixel == null) {
-        projectedPoints.add(null);
-        continue;
-      }
-      final offset = Offset(pixel.x, pixel.y);
-      projectedPoints.add(offset);
-    }
-
-    setState(() {
-      _groundPoints = projectedPoints;
-      _cameraPitch = cameraState.pitch;
-      _siteScreenPoint =
-          sitePixel == null ? null : Offset(sitePixel.x, sitePixel.y);
-    });
+    if (moving) return;
     _scheduleTerrainSampling();
   }
 
@@ -1092,9 +1077,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   }
 
   String _styleUri(ParaglidingMapViewType type) {
-    return type == ParaglidingMapViewType.standard
-        ? MapboxStyles.OUTDOORS
-        : MapboxStyles.STANDARD_SATELLITE;
+    return type == ParaglidingMapViewType.standard ? MapboxStyles.OUTDOORS : '';
   }
 
   String _routeGeoJson() {
@@ -1208,13 +1191,14 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   }
 
   void _scheduleTerrainSampling() {
-    if (!mounted || !_styleReady || widget.replayData.frames.isEmpty) {
+    if (!mounted ||
+        widget.isPlaying ||
+        !_styleReady ||
+        widget.replayData.frames.isEmpty) {
       return;
     }
     final now = DateTime.now();
-    final minimumGap = widget.isPlaying
-        ? const Duration(milliseconds: 1400)
-        : const Duration(milliseconds: 520);
+    const minimumGap = Duration(milliseconds: 520);
     if (_lastTerrainSampleAt != null &&
         now.difference(_lastTerrainSampleAt!) < minimumGap) {
       return;
@@ -1235,6 +1219,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   Future<void> _sampleVisibleTerrainElevations() async {
     final mapboxMap = _mapboxMap;
     if (!mounted ||
+        widget.isPlaying ||
         !_styleReady ||
         mapboxMap == null ||
         widget.replayData.frames.isEmpty ||
@@ -1242,6 +1227,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       return;
     }
 
+    final frames = widget.replayData.frames;
     final candidateIndices = _buildTerrainSamplingCandidates();
 
     if (candidateIndices.isEmpty) {
@@ -1255,8 +1241,14 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       for (var order = 0; order < candidateIndices.length; order++) {
         final index = candidateIndices[order];
         final elevation = await mapboxMap.getElevation(
-          _pointFromFrame(widget.replayData.frames[index]),
+          _pointFromFrame(frames[index]),
         );
+        if (!mounted ||
+            _mapboxMap != mapboxMap ||
+            widget.replayData.frames != frames ||
+            widget.isPlaying) {
+          return;
+        }
         if (elevation == null || !elevation.isFinite) {
           continue;
         }
@@ -1307,7 +1299,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
     if (frameCount < 2) {
       return true;
     }
-    final radius = widget.isPlaying ? 14 : 22;
+    const radius = 22;
     final start = math.max(0, _safeCurrentIndex - radius);
     final end = math.min(frameCount - 1, _safeCurrentIndex + radius);
     var covered = 0;
@@ -1332,7 +1324,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
 
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final viewportHeight = widget.height;
-    final limit = widget.isPlaying ? 28 : 42;
+    const limit = 42;
     final result = <int>[];
 
     bool isVisible(int index) {
@@ -1364,7 +1356,7 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
       }
     }
 
-    final localRadius = widget.isPlaying ? 18 : 28;
+    const localRadius = 28;
     addIndex(_safeCurrentIndex);
     for (var offset = 1; offset <= localRadius; offset++) {
       addIndex(_safeCurrentIndex + offset);
@@ -1405,396 +1397,34 @@ class FlightAnalysis3DViewState extends State<FlightAnalysis3DView> {
   }
 }
 
-class _FlightReplayAltitudeOverlay extends StatelessWidget {
-  const _FlightReplayAltitudeOverlay({
-    required this.replayData,
-    required this.terrainAlignment,
-    required this.groundPoints,
-    required this.currentIndex,
-    required this.pitch,
-    required this.sitePoint,
-    required this.siteLabel,
-  });
+class _FlightPositionPainter extends CustomPainter {
+  const _FlightPositionPainter(this.point);
 
-  final FlightReplayData replayData;
-  final FlightReplayTerrainAlignment terrainAlignment;
-  final List<Offset?> groundPoints;
-  final int currentIndex;
-  final double pitch;
-  final Offset? sitePoint;
-  final String? siteLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    if (groundPoints.length < 2 || replayData.frames.length < 2) {
-      return const SizedBox.shrink();
-    }
-
-    return SizedBox.expand(
-      child: CustomPaint(
-        painter: _FlightReplayAltitudePainter(
-          replayData: replayData,
-          terrainAlignment: terrainAlignment,
-          groundPoints: groundPoints,
-          currentIndex: currentIndex,
-          pitch: pitch,
-          sitePoint: sitePoint,
-          siteLabel: siteLabel,
-        ),
-      ),
-    );
-  }
-}
-
-class _FlightReplayAltitudePainter extends CustomPainter {
-  const _FlightReplayAltitudePainter({
-    required this.replayData,
-    required this.terrainAlignment,
-    required this.groundPoints,
-    required this.currentIndex,
-    required this.pitch,
-    required this.sitePoint,
-    required this.siteLabel,
-  });
-
-  final FlightReplayData replayData;
-  final FlightReplayTerrainAlignment terrainAlignment;
-  final List<Offset?> groundPoints;
-  final int currentIndex;
-  final double pitch;
-  final Offset? sitePoint;
-  final String? siteLabel;
+  final Offset? point;
 
   @override
   void paint(ui.Canvas canvas, ui.Size size) {
-    if (groundPoints.length < 2 || replayData.frames.length < 2) {
+    final center = point;
+    if (center == null ||
+        !center.isFinite ||
+        !(Offset.zero & size).contains(center)) {
       return;
     }
 
-    final visibleGroundPoints = _sanitizeGroundPoints(size);
-    if (visibleGroundPoints.whereType<Offset>().length < 2) {
-      return;
-    }
-
-    final useTerrainAlignedRendering = terrainAlignment.hasUsableSamples &&
-        terrainAlignment.frames.length == replayData.frames.length;
-    final elevatedPoints = _buildElevatedPoints(
-      size,
-      projectedPoints: visibleGroundPoints,
-      useTerrainAlignedRendering: useTerrainAlignedRendering,
-    );
-
-    final currentSafeIndex = math.min(
-      math.max(0, currentIndex),
-      elevatedPoints.length - 1,
-    );
-    final currentPoint = elevatedPoints[currentSafeIndex];
-    final highestPoint = elevatedPoints[replayData.highestFrameIndex];
-    final startPoint = elevatedPoints.first;
-    final endPoint = elevatedPoints.last;
-    if (currentPoint == null ||
-        highestPoint == null ||
-        startPoint == null ||
-        endPoint == null) {
-      return;
-    }
-
-    _drawStem(
-      canvas,
-      visibleGroundPoints.first,
-      startPoint,
-      const Color(0x802A9D8F),
-    );
-    final takeoffPoint = elevatedPoints[replayData.takeoffFrameIndex];
-    final landingPoint = elevatedPoints[replayData.landingFrameIndex];
-    _drawStem(
-      canvas,
-      visibleGroundPoints[replayData.takeoffFrameIndex],
-      takeoffPoint,
-      const Color(0x80A8E063),
-    );
-    _drawStem(
-      canvas,
-      visibleGroundPoints[replayData.landingFrameIndex],
-      landingPoint,
-      const Color(0x80FFB74D),
-    );
-    _drawStem(
-      canvas,
-      visibleGroundPoints[replayData.highestFrameIndex],
-      highestPoint,
-      const Color(0x80F4A261),
-    );
-    _drawStem(
-      canvas,
-      visibleGroundPoints.last,
-      endPoint,
-      const Color(0x80E76F51),
-    );
-    _drawStem(
-      canvas,
-      visibleGroundPoints[currentSafeIndex],
-      currentPoint,
-      const Color(0x80FFFFFF),
-    );
-
-    _drawMarker(canvas, startPoint, const Color(0xFF2A9D8F), 6);
-    _drawMarker(canvas, endPoint, const Color(0xFFE76F51), 6);
-    if (takeoffPoint != null && (replayData.takeoffFrameIndex - 0).abs() > 1) {
-      _drawMarker(canvas, takeoffPoint, const Color(0xFFA8E063), 5);
-    }
-    if (landingPoint != null &&
-        (replayData.landingFrameIndex - (elevatedPoints.length - 1)).abs() >
-            1) {
-      _drawMarker(canvas, landingPoint, const Color(0xFFFFB74D), 5);
-    }
-    _drawDiamond(canvas, highestPoint, const Color(0xFFF4A261), 8);
-    _drawCurrentMarker(canvas, currentPoint);
-
-    _drawLabel(
-      canvas,
-      position: startPoint.translate(0, -18),
-      text: '시작',
-      background: const Color(0xFF1F4C45),
-    );
-    _drawLabel(
-      canvas,
-      position: endPoint.translate(0, -18),
-      text: '종료',
-      background: const Color(0xFF5D2417),
-    );
-    if (takeoffPoint != null && (replayData.takeoffFrameIndex - 0).abs() > 1) {
-      _drawLabel(
-        canvas,
-        position: takeoffPoint.translate(0, -18),
-        text: '이륙 추정',
-        background: const Color(0xFF36521C),
-      );
-    }
-    if (landingPoint != null &&
-        (replayData.landingFrameIndex - (elevatedPoints.length - 1)).abs() >
-            1) {
-      _drawLabel(
-        canvas,
-        position: landingPoint.translate(0, -18),
-        text: '착륙 추정',
-        background: const Color(0xFF6C4A14),
-      );
-    }
-    _drawLabel(
-      canvas,
-      position: highestPoint.translate(0, -18),
-      text: '최고점',
-      background: const Color(0xFF1E2D38),
-    );
-
-    if (sitePoint != null) {
-      _drawSiteMarker(canvas, sitePoint!);
-      if (siteLabel != null && siteLabel!.trim().isNotEmpty) {
-        _drawLabel(
-          canvas,
-          position: sitePoint!.translate(0, -24),
-          text: siteLabel!,
-          background: const Color(0xFF18354A),
-        );
-      }
-    }
-  }
-
-  List<Offset?> _buildElevatedPoints(
-    ui.Size size, {
-    required List<Offset?> projectedPoints,
-    required bool useTerrainAlignedRendering,
-  }) {
-    if (useTerrainAlignedRendering) {
-      final maxClearance = math.max(
-        12.0,
-        terrainAlignment.maxVisualClearanceMeters,
-      );
-      final liftScale =
-          math.min(size.height * 0.22, 116.0) * (0.62 + (pitch / 84.0));
-      return List<Offset?>.generate(projectedPoints.length, (index) {
-        final groundPoint = projectedPoints[index];
-        if (groundPoint == null) {
-          return null;
-        }
-        final clearance = terrainAlignment.visualClearanceAt(index);
-        final normalized = (clearance / maxClearance).clamp(0.0, 1.0);
-        final lift = 8 + (normalized * liftScale);
-        return Offset(groundPoint.dx, groundPoint.dy - lift);
-      }, growable: false);
-    }
-
-    final altitudeRange = math.max(
-      1.0,
-      replayData.maxAltitudeMeters - replayData.minAltitudeMeters,
-    );
-    final liftScale =
-        math.min(size.height * 0.36, 168.0) * (0.58 + (pitch / 78.0));
-    return List<Offset?>.generate(projectedPoints.length, (index) {
-      final groundPoint = projectedPoints[index];
-      if (groundPoint == null) {
-        return null;
-      }
-      final frame = replayData.frames[index];
-      final normalized =
-          (frame.displayAltitudeMeters - replayData.minAltitudeMeters) /
-              altitudeRange;
-      final lift = 10 + (normalized * liftScale);
-      return Offset(groundPoint.dx, groundPoint.dy - lift);
-    }, growable: false);
-  }
-
-  List<Offset?> _sanitizeGroundPoints(ui.Size size) {
-    final horizontalMargin = size.width * 1.2;
-    final verticalMargin = size.height * 1.2;
-    return List<Offset?>.generate(groundPoints.length, (index) {
-      final point = groundPoints[index];
-      if (point == null || !point.dx.isFinite || !point.dy.isFinite) {
-        return null;
-      }
-      if (point.dx < -horizontalMargin ||
-          point.dx > size.width + horizontalMargin ||
-          point.dy < -verticalMargin ||
-          point.dy > size.height + verticalMargin) {
-        return null;
-      }
-      return point;
-    }, growable: false);
-  }
-
-  void _drawStem(Canvas canvas, Offset? from, Offset? to, Color color) {
-    if (from == null || to == null) {
-      return;
-    }
-    canvas.drawLine(
-      from,
-      to,
-      Paint()
-        ..color = color
-        ..strokeWidth = 1.6,
-    );
-  }
-
-  void _drawMarker(Canvas canvas, Offset center, Color color, double radius) {
-    canvas.drawCircle(
-      center,
-      radius + 2,
-      Paint()..color = Colors.white.withValues(alpha: 0.88),
-    );
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()..color = color,
-    );
-  }
-
-  void _drawDiamond(Canvas canvas, Offset center, Color color, double radius) {
-    final path = Path()
-      ..moveTo(center.dx, center.dy - radius)
-      ..lineTo(center.dx + radius, center.dy)
-      ..lineTo(center.dx, center.dy + radius)
-      ..lineTo(center.dx - radius, center.dy)
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()..color = Colors.white.withValues(alpha: 0.92),
-    );
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  void _drawCurrentMarker(Canvas canvas, Offset center) {
-    canvas.drawCircle(
-      center,
-      13,
-      Paint()..color = const Color(0x33FFFFFF),
-    );
-    canvas.drawCircle(
-      center,
-      8,
-      Paint()..color = Colors.white,
-    );
-    canvas.drawCircle(
-      center,
-      5,
-      Paint()..color = const Color(0xFF4361EE),
-    );
-  }
-
-  void _drawSiteMarker(Canvas canvas, Offset center) {
-    canvas.drawCircle(
-      center,
-      14,
-      Paint()..color = Colors.white.withValues(alpha: 0.94),
-    );
-    canvas.drawCircle(
-      center,
-      10,
-      Paint()..color = const Color(0xFF1D6FA5),
-    );
-    canvas.drawCircle(
-      center,
-      4,
-      Paint()..color = Colors.white,
-    );
-  }
-
-  void _drawLabel(
-    Canvas canvas, {
-    required Offset position,
-    required String text,
-    required Color background,
-  }) {
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: 140);
-
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        position.dx - (textPainter.width / 2) - 8,
-        position.dy - 5,
-        textPainter.width + 16,
-        textPainter.height + 10,
-      ),
-      const Radius.circular(999),
-    );
-
-    canvas.drawRRect(
-      rect,
-      Paint()..color = background.withValues(alpha: 0.92),
-    );
-    textPainter.paint(
-      canvas,
-      Offset(
-        position.dx - (textPainter.width / 2),
-        position.dy,
-      ),
-    );
+    // Anchor the marker to the map projection even when both endpoints
+    // are outside the viewport. Terrain and altitude belong to the map.
+    final paint = Paint()..color = const Color(0x50051C2B);
+    canvas.drawCircle(center, 16, paint);
+    canvas.drawCircle(center, 11, paint..color = const Color(0xFF082535));
+    canvas.drawCircle(center, 9, paint..color = Colors.white);
+    canvas.drawCircle(center, 6, paint..color = const Color(0xFFFF5733));
   }
 
   @override
-  bool shouldRepaint(covariant _FlightReplayAltitudePainter oldDelegate) {
-    return oldDelegate.currentIndex != currentIndex ||
-        oldDelegate.pitch != pitch ||
-        oldDelegate.replayData.frames != replayData.frames ||
-        oldDelegate.terrainAlignment.frames != terrainAlignment.frames ||
-        oldDelegate.groundPoints != groundPoints ||
-        oldDelegate.sitePoint != sitePoint ||
-        oldDelegate.siteLabel != siteLabel;
-  }
+  bool shouldRepaint(covariant _FlightPositionPainter oldDelegate) =>
+      point != oldDelegate.point;
 }
 
-// ignore: unused_element
 class _TerrainAwareReplayLegend extends StatelessWidget {
   const _TerrainAwareReplayLegend({
     required this.minAltitudeMeters,

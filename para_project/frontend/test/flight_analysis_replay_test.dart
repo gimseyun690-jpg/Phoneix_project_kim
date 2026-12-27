@@ -254,6 +254,51 @@ void main() {
           const Duration(seconds: 100));
     });
 
+    test('이륙을 기다린 시간은 3D 지도에서 이동한 거리로 표시하지 않는다', () {
+      final start = DateTime(2026, 4, 1, 9);
+      final replay = FlightReplayData.fromPoints([
+        for (final i in [0, 1, 2])
+          _point(
+            index: i,
+            latitude: 36.6,
+            longitude: i == 2 ? 128.11 : 128.10,
+            altitude: 400,
+            timestamp: start.add(Duration(minutes: i * 5)),
+          ),
+      ]);
+
+      expect(replay.distanceProgress(replay.sampleFrameForProgress(0.5)), 0);
+      expect(replay.distanceProgress(replay.sampleFrameForProgress(0.75)),
+          closeTo(0.5, 0.001));
+      expect(replay.distanceProgress(replay.frames.last), 1);
+    });
+
+    test('경로 추적 중 선회해도 방향을 유지하고 선택 구간 양끝에서 시야를 넓힌다', () {
+      final start = DateTime(2026, 4, 1, 9);
+      final replay = FlightReplayData.fromPoints([
+        for (final i in [0, 1, 2, 3, 4])
+          _point(
+            index: i,
+            latitude: i == 2 ? 36.605 : 36.6,
+            longitude: 128.1 + i * 0.001,
+            altitude: 400,
+            timestamp: start.add(Duration(seconds: i * 15)),
+          ),
+      ]);
+
+      final views = [
+        for (final t in [0.25, 0.5, 0.75])
+          replay.trackingCamera(replay.sampleFrameForProgress(t),
+              startIndex: 1, endIndex: 3),
+      ];
+      expect(views[0].bearing, views[1].bearing);
+      expect(views[2].bearing, views[1].bearing);
+      expect(views[1].zoom, greaterThan(views[0].zoom));
+      expect(views[0].zoom, views[2].zoom);
+      expect(views[1].latitude, greaterThan(views[0].latitude));
+      expect(views[2].longitude, greaterThan(views[0].longitude));
+    });
+
     test('지형 샘플 기준으로 전역 고도 편차를 보정한다', () {
       const terrainMeters = <double>[480, 575, 705, 500];
       const biasMeters = 35.0;

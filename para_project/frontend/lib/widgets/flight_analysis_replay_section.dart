@@ -411,6 +411,9 @@ class _FlightAnalysisReplaySectionState
     if (!_autoCameraEnabled) {
       return '수동 시점';
     }
+    if (_viewMode == FlightAnalysisViewMode.threeD) {
+      return '자동 연출 · 경로 따라가기';
+    }
 
     final rangeProgress = _selectedSegment == null
         ? currentFrame.progress
@@ -680,6 +683,9 @@ class _FlightAnalysisReplaySectionState
                     trailing: MapViewToggle(
                       value: widget.mapViewType,
                       onChanged: widget.onMapViewTypeChanged,
+                      satelliteLabel: _viewMode == FlightAnalysisViewMode.threeD
+                          ? '지형'
+                          : null,
                       compact: true,
                     ),
                   ),
@@ -1133,7 +1139,6 @@ class _FlightAnalysisReplaySectionState
           autoDirectorEnabled: _autoCameraEnabled,
           siteLatitude: widget.siteMetadata?.latitude,
           siteLongitude: widget.siteMetadata?.longitude,
-          siteLabel: widget.siteMetadata?.name,
           rangeStartIndex: _selectedRangeStart,
           rangeEndIndex: _selectedRangeEnd,
           isPlaying: _isPlaying,
@@ -1223,7 +1228,6 @@ class _FlightAnalysisReplaySectionState
               autoDirectorEnabled: _autoCameraEnabled,
               siteLatitude: widget.siteMetadata?.latitude,
               siteLongitude: widget.siteMetadata?.longitude,
-              siteLabel: widget.siteMetadata?.name,
               rangeStartIndex: _selectedRangeStart,
               rangeEndIndex: _selectedRangeEnd,
               isPlaying: _isPlaying,
@@ -1285,7 +1289,8 @@ class _FlightAnalysisReplaySectionState
                   label: Text(mode.label),
                 ),
             ],
-            selected: {effectiveCameraMode},
+            emptySelectionAllowed: _autoCameraEnabled,
+            selected: {if (!_autoCameraEnabled) effectiveCameraMode},
             onSelectionChanged: (selection) {
               if (selection.isEmpty) {
                 return;

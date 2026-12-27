@@ -425,6 +425,44 @@ class FlightReplayData {
     return frames[index.clamp(0, frames.length - 1)];
   }
 
+  // Mapbox trims lines by distance. Time still advances during a long stop.
+  double distanceProgress(FlightReplayFrame frame) => totalDistanceMeters <= 0
+      ? 0
+      : (frame.cumulativeDistanceMeters / totalDistanceMeters).clamp(0.0, 1.0);
+
+  /// Keep a fixed course through turns and widen the view at both ends.
+  ({
+    double latitude,
+    double longitude,
+    double pitch,
+    double bearing,
+    double zoom
+  }) trackingCamera(
+    FlightReplayFrame current, {
+    int startIndex = 0,
+    int? endIndex,
+  }) {
+    final last = endIndex ?? frames.length - 1;
+    final start = frameAt(startIndex);
+    final end = frameAt(last);
+    final span = end.progress - start.progress;
+    final t = span <= 0
+        ? 0.0
+        : ((current.progress - start.progress) / span).clamp(0.0, 1.0);
+    final scale = min(t * 6, (1 - t) * 7).clamp(0.0, 1.0);
+    final zoomWeight = scale * scale * (3 - 2 * scale);
+    final midLat = (start.latitude + end.latitude) / 2;
+    final midLon = (start.longitude + end.longitude) / 2;
+    final focus = 0.18 + 0.72 * zoomWeight;
+    return (
+      latitude: midLat + (current.latitude - midLat) * focus,
+      longitude: midLon + (current.longitude - midLon) * focus,
+      pitch: 48 + 6 * zoomWeight,
+      bearing: (bearingBetweenIndices(startIndex, last) + 31) % 360,
+      zoom: 12.65 + 1.27 * zoomWeight,
+    );
+  }
+
   Duration durationForRange({
     int startIndex = 0,
     int? endIndex,
