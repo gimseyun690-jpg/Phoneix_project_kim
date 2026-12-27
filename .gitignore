@@ -1,0 +1,34 @@
+# Local IDE state and build products
+.vs/
+.idea/
+*.iml
+.gradle/
+.kotlin/
+.cxx/
+*.log
+run_logs/
+.DS_Store
+Thumbs.db
+
+# Local configuration, credentials and private flight exports
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+key.properties
+local.properties
+*.local.json
+*.igc
+*.gpx
+비행기록*.json
+flight_record_*.json
+flight_export_*.json
+
+# Import scratch files and local archives
+/para_project/frontend/tmp_kmz_source.kml
+/para_project/frontend/third_party/*.tar.gz
+/para_project/PARA_PROJECT/
+/para_project/PARA_PROJECT_MVP/
+/para_project/phoneix/

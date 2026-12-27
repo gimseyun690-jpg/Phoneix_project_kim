@@ -21,20 +21,23 @@ void main() {
         existingPoints: const [],
       )!;
 
-      final second = filter.filter(
-        sessionId: 'session-1',
-        position: _position(
-          latitude: 37.50001,
-          longitude: 127.10001,
-          altitude: 121,
-          accuracy: 10,
-          speed: 5.8,
-          heading: 270,
-          timestamp: DateTime(2026, 4, 1, 10, 0, 3),
-        ),
-        existingPoints: [first.point],
-      );
+      FilteredTelemetrySample? sampleAt(int seconds) => filter.filter(
+            sessionId: 'session-1',
+            position: _position(
+              latitude: 37.50001,
+              longitude: 127.10001,
+              altitude: 121,
+              accuracy: 10,
+              speed: 5.8,
+              heading: 270,
+              timestamp: DateTime(2026, 4, 1, 10, 0, seconds),
+            ),
+            existingPoints: [first.point],
+          );
 
+      // Ignore the initial jitter, then check the retained stationary sample.
+      expect(sampleAt(3), isNull);
+      final second = sampleAt(12);
       expect(second, isNotNull);
       expect(second!.distanceDeltaMeters, 0);
       expect(second.point.speed, 0);
@@ -162,21 +165,38 @@ void main() {
         existingPoints: const [],
       )!;
 
+      // The first fix has no heading. Establish one before slowing down.
+      final moving = filter.filter(
+        sessionId: 'session-4',
+        position: _position(
+          latitude: 35.62000,
+          longitude: 127.21045,
+          altitude: 190,
+          accuracy: 9,
+          speed: 7.0,
+          heading: 90,
+          timestamp: DateTime(2026, 4, 1, 12, 20, 6),
+        ),
+        existingPoints: [first.point],
+      )!;
+      expect(moving.point.heading, isNotNull);
+
       final second = filter.filter(
         sessionId: 'session-4',
         position: _position(
           latitude: 35.62003,
-          longitude: 127.21002,
+          longitude: 127.21047,
           altitude: 190,
           accuracy: 11,
           speed: 1.1,
           heading: 246,
-          timestamp: DateTime(2026, 4, 1, 12, 20, 4),
+          timestamp: DateTime(2026, 4, 1, 12, 20, 18),
         ),
-        existingPoints: [first.point],
+        existingPoints: [first.point, moving.point],
       )!;
 
-      expect(second.point.heading, first.point.heading);
+      expect(second.point.speed, 0);
+      expect(second.point.heading, moving.point.heading);
     });
   });
 }

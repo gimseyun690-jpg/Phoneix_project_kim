@@ -234,12 +234,19 @@ void main() {
     });
 
     test('지형 샘플 기준으로 전역 고도 편차를 보정한다', () {
+      const terrainMeters = <double>[480, 575, 705, 500];
+      const biasMeters = 35.0;
+      // 이착륙 지점은 지면에 두고, 비행 중에는 지면에서 10m, 60m까지 오른다.
+      const clearanceMeters = <double>[0, 10, 60, 0];
+      double recordedAltitude(int index) =>
+          terrainMeters[index] + biasMeters + clearanceMeters[index];
+
       final replay = FlightReplayData.fromPoints([
         _point(
           index: 0,
           latitude: 36.1000,
           longitude: 128.1000,
-          altitude: 520,
+          altitude: recordedAltitude(0),
           timestamp: DateTime(2026, 4, 1, 11, 0, 0),
           speed: 0.3,
         ),
@@ -247,7 +254,7 @@ void main() {
           index: 1,
           latitude: 36.1004,
           longitude: 128.1004,
-          altitude: 610,
+          altitude: recordedAltitude(1),
           timestamp: DateTime(2026, 4, 1, 11, 0, 40),
           speed: 5.2,
         ),
@@ -255,7 +262,7 @@ void main() {
           index: 2,
           latitude: 36.1008,
           longitude: 128.1008,
-          altitude: 760,
+          altitude: recordedAltitude(2),
           timestamp: DateTime(2026, 4, 1, 11, 1, 20),
           speed: 6.1,
         ),
@@ -263,7 +270,7 @@ void main() {
           index: 3,
           latitude: 36.1012,
           longitude: 128.1011,
-          altitude: 540,
+          altitude: recordedAltitude(3),
           timestamp: DateTime(2026, 4, 1, 11, 2, 0),
           speed: 1.8,
         ),
@@ -271,14 +278,15 @@ void main() {
 
       final alignment = FlightReplayTerrainAlignment.fromTerrainSamples(
         replay,
-        const [480, 575, 705, 500],
+        terrainMeters,
       );
 
       expect(alignment.hasTerrainSamples, isTrue);
       expect(alignment.biasApplied, isTrue);
-      expect(alignment.altitudeBiasMeters, closeTo(35, 20));
+      expect(alignment.altitudeBiasMeters, closeTo(biasMeters, 5));
       expect(alignment.correctedClearanceAt(0), lessThan(35));
       expect(alignment.correctedClearanceAt(2), greaterThan(25));
+      expect(alignment.correctedClearanceAt(3), lessThan(35));
     });
 
     test('지형 샘플이 일부 비어도 보간해서 정렬 데이터를 만든다', () {
