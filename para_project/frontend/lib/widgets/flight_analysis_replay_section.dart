@@ -90,7 +90,7 @@ class _FlightAnalysisReplaySectionState
       GlobalKey<FlightAnalysis3DViewState>();
   final GlobalKey _twoDReplayBoundaryKey = GlobalKey();
 
-  bool get _isPlaying => _playbackTimer != null;
+  bool get _isPlaying => _playbackTimer?.isActive ?? false;
   bool get _canUse3D => _replayData.frames.length >= 2;
   bool get _supportsThreeDOnCurrentPlatform =>
       !kIsWeb &&
@@ -292,7 +292,8 @@ class _FlightAnalysisReplaySectionState
         _replayIndex = nextIndex;
       });
 
-      if (nextProgress >= 1.0 || nextIndex >= rangeEnd) {
+      // The nearest GPS fix can be the last one before the time range ends.
+      if (nextProgress >= 1.0) {
         _playbackTimer?.cancel();
         _lastPlaybackTickAt = null;
       }
@@ -1104,8 +1105,7 @@ class _FlightAnalysisReplaySectionState
               revealLongitude: currentFrame.longitude,
               highlightLatitude: currentFrame.latitude,
               highlightLongitude: currentFrame.longitude,
-              highlightLabel:
-                  '현재 재생 위치 · ${formatTime(currentFrame.timestamp)}',
+              highlightLabel: formatTime(currentFrame.timestamp),
             ),
           );
         },

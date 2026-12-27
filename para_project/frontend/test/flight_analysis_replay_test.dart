@@ -233,6 +233,27 @@ void main() {
       expect(replay.indexForElapsed(const Duration(minutes: 2)), 1);
     });
 
+    test('마지막 GPS 지점에 가장 가까워도 남은 재생 시간은 보간한다', () {
+      final start = DateTime(2026, 4, 1, 9);
+      final replay = FlightReplayData.fromPoints([
+        for (final seconds in [0, 80, 100])
+          _point(
+            index: seconds,
+            latitude: 36.6,
+            longitude: 128.1 + seconds / 10000,
+            altitude: 400.0 - seconds,
+            timestamp: start.add(Duration(seconds: seconds)),
+          ),
+      ]);
+
+      expect(replay.indexForProgress(0.97), replay.frames.length - 1);
+      final beforeEnd = replay.sampleFrameForProgress(0.97);
+      expect(beforeEnd.elapsedDuration, const Duration(seconds: 97));
+      expect(beforeEnd.longitude, lessThan(replay.frames.last.longitude));
+      expect(replay.sampleFrameForProgress(1).elapsedDuration,
+          const Duration(seconds: 100));
+    });
+
     test('지형 샘플 기준으로 전역 고도 편차를 보정한다', () {
       const terrainMeters = <double>[480, 575, 705, 500];
       const biasMeters = 35.0;
