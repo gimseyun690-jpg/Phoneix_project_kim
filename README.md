@@ -1,12 +1,44 @@
-# 패러글라이딩 비행 준비와 기록
+# 패러글라이딩 브리핑
 
-활공장 검색, 바람 확인, 비행 기록 관리에 각각 다른 도구를 쓰는 모습을 보고 만든 Flutter 앱입니다. 이륙장을 선택하면 그 지점의 예보를 볼 수 있고, 비행을 마치면 저장한 경로를 지형 위에서 다시 살펴볼 수 있습니다.
+진글라이더 이사님이 교육생의 비행 일정을 정할 때 지도와 날씨 앱을 수시로 오가는 모습을 봤습니다. 활공장을 고르면 **시간대별 바람**을 확인하고, 비행 후에는 **3D 지형 위에서 경로**를 다시 볼 수 있는 Flutter 앱을 만들었습니다.
 
-| 단계 | 앱에서 하는 일 | 구현 |
+**[▶ 57초 시연 보기](para_project/docs/demo/README.md)** · [원본 MP4 다운로드](https://github.com/gimseyun690-jpg/Phoneix_project_kim/raw/refs/heads/main/para_project/docs/demo/flight-demo.mp4) · Android 시제품 · 무음
+
+[![활공장 지도, 양평 패러밸리의 시간대별 바람, 실제 비행 경로를 따라가는 3D 리플레이. 누르면 전체 시연이 열립니다.](para_project/docs/demo/overview.webp)](para_project/docs/demo/README.md)
+
+## 한 시간 뒤에도 교육생이 비행할 수 있을까?
+
+숙련자에게 괜찮은 바람도 교육생에게는 부담이 될 수 있습니다. 바람이 바뀌면 수업을 취소해야 할 때도 있어 이사님은 같은 활공장의 풍향과 풍속을 여러 번 확인했습니다. 비행이 끝나면 기록은 또 다른 곳에서 관리했습니다.
+
+동국대 패러글라이딩 동아리 회장과 진글라이더 이사님께 의견을 구하면서 기능이 하나씩 늘었습니다. 무엇을 남길지 고민할 때마다 스스로에게 물었습니다. **다음 비행 때도 이 앱을 열 이유가 있을까?**
+
+### 비행 전에는 이름이 같은 이륙장도 구분합니다
+
+협회에서 받은 KMZ 파일을 변환해 보니 141개 지점 중 **사곡 이륙장**이 세 번 나왔습니다. 세 곳의 좌표가 다르고 풍향 메모도 각각 북서, 동풍, 남서였습니다. 이름으로 합치면 어느 지점의 바람을 보고 있는지 알기 어렵습니다. 세 지점을 모두 남기고, 지도에서 고른 위치의 좌표로 예보를 불러오도록 했습니다.
+
+### 비행 후에는 지형과 경로를 함께 봅니다
+
+동아리원들은 평소 쓰던 SportsTrackLive에서 지형을 입체적으로 볼 수 있다는 점을 좋아했습니다. 비행 경로가 얼마나 잘 보이는지, API 비용과 유지보수 부담은 어떤지 고려해 Android에서 Mapbox로 3D 리플레이를 구현했습니다.
+
+실제 기록을 재생해 보니 이륙을 기다린 시간도 기록에 들어 있었습니다. 그래서 **재생 시간과 이동 거리를 따로 계산**했습니다. 제자리에 있으면 시간이 흘러도 경로는 늘어나지 않습니다. 선회할 때는 카메라 방향을 유지해 어느 능선 옆을 도는지 놓치지 않도록 했습니다.
+
+## AI와 작업한 방식
+
+제가 현장에서 들은 의견을 바탕으로 기능의 우선순위와 화면 흐름을 정해 명세를 작성했고, 코드 구현 대부분은 AI에 맡겼습니다. 3D 화면은 실제 비행 기록으로 이전 버전과 수정 버전을 비교하면서 현재 위치와 선회 경로가 더 잘 보이는 쪽을 골랐습니다. 이륙 대기 중 거리 표시와 선회 중 카메라 방향은 [자동 테스트](para_project/frontend/test/flight_analysis_replay_test.dart)로도 확인합니다.
+
+## 출시를 보류한 이유
+
+커뮤니티는 시제품까지 만들었지만 꾸준히 글을 올릴 사람이 적을 것으로 보고 우선순위를 낮췄습니다. 예상 이용 규모로는 서버와 지도 API 비용을 감당하기 어렵다고 판단해 앱 출시도 보류했습니다. 실제 재사용률과 운영 비용은 아직 검증하지 못했습니다.
+
+다시 시작한다면 동아리원들이 다음 비행 때도 같은 활공장의 예보를 찾아보는지, 비행 한 번에 지도와 예보를 몇 번 불러오는지부터 확인하겠습니다.
+
+## 구현 살펴보기
+
+| 단계 | 동작 | 관련 코드 |
 | --- | --- | --- |
-| 비행 전 | 이륙장을 찾아 좌표별 풍향과 풍속, 시간대별 예보를 확인합니다. | [지점 선택](para_project/frontend/lib/screens/site_list_screen.dart) · [날씨 조회](para_project/frontend/lib/core/live_weather_service.dart) |
-| 비행 중 | 위치와 고도를 기록하고 네트워크 연결과 관계없이 기기에 저장합니다. | [위치 기록과 저장](para_project/frontend/lib/core/flight_record_manager.dart) |
-| 비행 후 | 경로와 고도 변화를 시간순으로 재생합니다. Android에서는 3D 지형 위에서 구간별로 시점을 바꿔 봅니다. | [재생 데이터](para_project/frontend/lib/core/flight_analysis_replay.dart) · [3D 카메라](para_project/frontend/lib/widgets/flight_analysis_3d_view.dart) |
+| 비행 전 | 지점을 선택하면 좌표로 Open-Meteo 예보를 조회합니다. | [KMZ 변환](para_project/frontend/tool/import_kmz_sites.py) · [지점 선택](para_project/frontend/lib/screens/site_list_screen.dart) · [날씨 조회](para_project/frontend/lib/core/live_weather_service.dart) |
+| 비행 중 | 네트워크 연결과 관계없이 위치와 고도를 기기에 기록합니다. | [기록 저장](para_project/frontend/lib/core/flight_record_manager.dart) · [위치 필터](para_project/frontend/lib/core/telemetry_filter.dart) |
+| 비행 후 | 기록 사이의 위치를 시간에 맞춰 계산하고 3D 지형 위에 표시합니다. | [재생 계산](para_project/frontend/lib/core/flight_analysis_replay.dart) · [3D 지도](para_project/frontend/lib/widgets/flight_analysis_3d_view.dart) |
 
 ## Chrome에서 둘러보기
 
@@ -18,9 +50,9 @@ flutter pub get
 flutter run -d chrome
 ```
 
-로그인 화면에 입력된 샘플 계정으로 접속해 **지도 → 사이트 목록**에서 `사곡`을 검색해 보세요. 같은 이름의 이륙장이 세 곳 나옵니다. 각 지점의 풍향 메모는 북서, 동풍, 남서로 다릅니다. 앱은 이름이 같아도 지점별로 구분하고, **사이트 상세**에서 선택한 좌표의 날씨를 조회합니다.
+로그인 화면에 입력된 샘플 계정으로 접속해 **지도 → 사이트 목록**에서 `사곡`을 검색해 보세요. 세 이륙장의 풍향 메모를 비교한 뒤 **사이트 상세**에서 선택한 지점의 예보를 확인할 수 있습니다.
 
-- [KMZ 변환 도구](para_project/frontend/tool/import_kmz_sites.py)로 만든 지점 데이터는 141건입니다. [FastAPI의 예제 활공장](para_project/backend/app/services/seeds.py) 4곳과 구분해 표시합니다.
+- 협회 자료에서 변환한 141개 지점과 [FastAPI의 예제 활공장](para_project/backend/app/services/seeds.py) 4곳은 구분해 표시합니다.
 - 지도와 좌표별 날씨를 불러오려면 인터넷 연결이 필요합니다. Chrome은 2D를 지원합니다. 3D 재생에는 Android 기기, Mapbox 설정과 저장된 경로가 필요합니다.
 - 이 프로젝트는 미출시 시제품입니다. 날씨와 [규칙 기반 평가](para_project/backend/app/services/assessment.py)는 참고 정보이며 실제 비행 가능 여부를 보장하지 않습니다.
 
@@ -28,4 +60,4 @@ flutter run -d chrome
 
 ## 동작 확인
 
-`para_project/frontend`에서 `flutter test`로 기록 저장·삭제, 위치 오차 처리, 고도 보정과 화면 렌더링을 확인합니다. 정적 분석은 `flutter analyze lib test`로 실행합니다. 테스트에는 예시 좌표를 사용하며 개인의 비행 기록은 포함하지 않습니다.
+`para_project/frontend`에서 `flutter test`로 기록 저장·삭제, 위치 오차 처리, 고도 보정과 화면 렌더링을 확인합니다. 정적 분석은 `flutter analyze lib test`로 실행합니다. 테스트에는 예시 좌표를 사용합니다. 시연에 쓰인 개인 비행 기록의 원본 파일은 저장소에 포함하지 않았습니다.

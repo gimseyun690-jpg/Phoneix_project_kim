@@ -1,6 +1,10 @@
 # 패러글라이딩 비행 준비와 기록
 
+**[▶ 57초 시연 보기](docs/demo/README.md)** · [프로젝트를 만든 이유와 개발 과정](../README.md) · [원본 MP4 다운로드](https://github.com/gimseyun690-jpg/Phoneix_project_kim/raw/refs/heads/main/para_project/docs/demo/flight-demo.mp4)
+
 동아리원이 활공장을 선택해 기상을 확인하고, 비행을 마친 뒤 기기에 저장된 경로와 고도 변화를 다시 보는 시제품입니다. Flutter 앱은 서버 없이 실행할 수 있습니다. FastAPI를 연결하면 예제 활공장별 기상 기준과 조종 수준에 따라 평가 근거를 비교할 수 있습니다.
+
+[![활공장 지도와 시간대별 예보, 3D 비행 경로 미리보기. 누르면 57초 무음 시연이 열립니다.](docs/demo/overview.webp)](docs/demo/README.md)
 
 | 기능 | 코드에서 확인할 내용 |
 | --- | --- |
