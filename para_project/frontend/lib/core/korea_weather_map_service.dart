@@ -69,7 +69,7 @@ class KoreaWeatherMapService {
     bool forceRefresh = false,
   }) async {
     final cacheKey =
-        '${latitude.toStringAsFixed(2)}:${longitude.toStringAsFixed(2)}';
+        '${latitude.toStringAsFixed(6)}:${longitude.toStringAsFixed(6)}';
     final cached = _areaWeatherCache[cacheKey];
     final now = DateTime.now();
     if (!forceRefresh &&
@@ -96,10 +96,10 @@ class KoreaWeatherMapService {
       }
     }
 
+    // 가까운 등록 비행장은 위치 안내용이다. 선택한 좌표의 관측값을 대체하지 않는다.
     final weather = await _liveWeatherService.getCurrentWeather(
       latitude: latitude,
       longitude: longitude,
-      selectedSite: nearbySite?.site,
     );
     final areaLabel = await _liveWeatherService.resolveAreaLabel(
           latitude: latitude,
@@ -128,8 +128,18 @@ class KoreaWeatherMapService {
     bool forceRefresh = false,
     int count = 6,
   }) async {
+    final metadata = selectedSite == null
+        ? null
+        : _flightGuide.metadataForSite(
+            siteId: selectedSite.id,
+            siteName: selectedSite.name,
+          );
+    final fallbackSite =
+        metadata?.latitude == latitude && metadata?.longitude == longitude
+            ? selectedSite
+            : null;
     final cacheKey =
-        '${latitude.toStringAsFixed(3)}:${longitude.toStringAsFixed(3)}:${selectedSite?.id ?? 0}:$count';
+        '${latitude.toStringAsFixed(6)}:${longitude.toStringAsFixed(6)}:${fallbackSite?.id ?? 0}:$count';
     final cached = _forecastCache[cacheKey];
     final now = DateTime.now();
     if (!forceRefresh &&
@@ -141,7 +151,7 @@ class KoreaWeatherMapService {
     final items = await _liveWeatherService.getShortTermForecast(
       latitude: latitude,
       longitude: longitude,
-      selectedSite: selectedSite,
+      selectedSite: fallbackSite,
       count: count,
     );
     _forecastCache[cacheKey] = _CachedForecast(

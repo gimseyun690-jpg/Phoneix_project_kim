@@ -301,7 +301,7 @@ class _ParaglidingAppState extends State<ParaglidingApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '패러글라이딩 브리지',
+      title: '패러글라이딩 브리핑',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
       onGenerateRoute: _onGenerateRoute,
@@ -390,74 +390,84 @@ class _AppShellState extends State<AppShell> {
         ];
 
         return Scaffold(
-          appBar: AppBar(
-            leading: const Padding(
-              padding: EdgeInsets.only(left: 12),
-              child: Center(child: AppLogo(size: 28)),
-            ),
-            leadingWidth: 52,
-            title: Text(
-              switch (_selectedIndex) {
-                0 => '패러글라이딩 브리지',
-                1 => '지도',
-                2 => '비행 기록',
-                3 => '훈련 기록',
-                _ => '커뮤니티',
-              },
-            ),
-            actions: [
-              if (widget.flightRecordManager.isRecording)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () => Navigator.pushNamed(
-                      context,
-                      AppRoutes.liveFlight,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFE4DE),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.fiber_manual_record,
-                            size: 12,
-                            color: Color(0xFFE76F51),
+          appBar: _selectedIndex == 1 && !widget.flightRecordManager.isRecording
+              ? null
+              : AppBar(
+                  leading: const Padding(
+                    padding: EdgeInsets.only(left: 12),
+                    child: Center(child: AppLogo(size: 28)),
+                  ),
+                  leadingWidth: 52,
+                  title: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        switch (_selectedIndex) {
+                          0 => '패러글라이딩 브리핑',
+                          1 => '지도',
+                          2 => '비행 기록',
+                          3 => '훈련 기록',
+                          _ => '커뮤니티',
+                        },
+                      )),
+                  actions: [
+                    if (widget.flightRecordManager.isRecording)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.liveFlight,
                           ),
-                          SizedBox(width: 6),
-                          Text('실시간 기록'),
-                        ],
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFE4DE),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.fiber_manual_record,
+                                  size: 12,
+                                  color: Color(0xFFE76F51),
+                                ),
+                                SizedBox(width: 6),
+                                Text('실시간 기록'),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
+                    if (!widget.flightRecordManager.isRecording)
+                      ConstrainedBox(
+                          constraints: BoxConstraints(
+                              maxWidth: MediaQuery.sizeOf(context).width * .28),
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Center(
+                              child: Text(
+                                '${widget.user.fullName} · ${widget.user.pilotLevel.label}',
+                                style: Theme.of(context).textTheme.labelMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )),
+                    IconButton(
+                      onPressed: widget.onLogout,
+                      icon: const Icon(Icons.logout),
+                      tooltip: '로그아웃',
                     ),
-                  ),
+                  ],
                 ),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Center(
-                  child: Text(
-                    '${widget.user.fullName} · ${widget.user.pilotLevel.label}',
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                ),
-              ),
-              IconButton(
-                onPressed: widget.onLogout,
-                icon: const Icon(Icons.logout),
-                tooltip: '로그아웃',
-              ),
-            ],
-          ),
           body: pages[_selectedIndex],
           bottomNavigationBar: NavigationBar(
-            labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
             selectedIndex: _selectedIndex,
             onDestinationSelected: (index) {
               setState(() {
@@ -470,11 +480,11 @@ class _AppShellState extends State<AppShell> {
                 label: '홈',
               ),
               NavigationDestination(
-                icon: Icon(Icons.landscape_outlined),
+                icon: Icon(Icons.map_outlined),
                 label: '지도',
               ),
               NavigationDestination(
-                icon: Icon(Icons.play_circle_outline),
+                icon: Icon(Icons.paragliding_outlined),
                 label: '비행',
               ),
               NavigationDestination(

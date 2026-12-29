@@ -310,7 +310,7 @@ class _FlightRecordDetailScreenState extends State<FlightRecordDetailScreen> {
     return RefreshIndicator(
       onRefresh: _reload,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           _AnalysisHeroCard(
             session: session,
@@ -318,60 +318,6 @@ class _FlightRecordDetailScreenState extends State<FlightRecordDetailScreen> {
             startedAt: resolvedStartedAt,
             endedAt: resolvedEndedAt,
             duration: resolvedDuration,
-          ),
-          const SizedBox(height: 16),
-          const _SectionTitle(
-            title: '핵심 성과 요약',
-            subtitle: '비행 후 가장 먼저 확인해야 하는 결과만 우선적으로 정리했습니다.',
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _AnalysisMetricCard.hero(
-                label: '총 비행 시간',
-                value: formatDuration(resolvedDuration),
-                hint:
-                    '${formatTime(resolvedStartedAt)} ~ ${resolvedEndedAt == null ? '기록 중' : formatTime(resolvedEndedAt)}',
-              ),
-              _AnalysisMetricCard.hero(
-                label: '최고 고도',
-                value: formatAltitudeMeters(session.maxAltitudeMeters),
-                hint: summary.highestPoint == null
-                    ? '최고 고도 시점 계산 중'
-                    : '${formatTime(summary.highestPoint!.timestamp)} 도달',
-              ),
-              _AnalysisMetricCard(
-                label: '총 이동 거리',
-                value: formatDistanceMeters(session.totalDistanceMeters),
-              ),
-              _AnalysisMetricCard(
-                label: '평균 속도',
-                value: formatSpeedKmh(session.avgSpeedMps),
-              ),
-              _AnalysisMetricCard(
-                label: '최고 속도',
-                value: formatSpeedKmh(session.maxSpeedMps),
-              ),
-              _AnalysisMetricCard(
-                label: '평균 고도',
-                value: formatAltitudeMeters(summary.averageAltitudeMeters),
-              ),
-              _AnalysisMetricCard(
-                label: '누적 상승',
-                value: formatAltitudeMeters(summary.totalAltitudeGainMeters),
-              ),
-              _AnalysisMetricCard(
-                label: '누적 하강',
-                value: formatAltitudeMeters(summary.totalAltitudeLossMeters),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          const _SectionTitle(
-            title: '지도 기반 비행 리뷰',
-            subtitle: '비행 경로와 핵심 시점을 지도에서 바로 다시 볼 수 있습니다.',
           ),
           const SizedBox(height: 12),
           _buildReplaySection(
@@ -383,14 +329,60 @@ class _FlightRecordDetailScreenState extends State<FlightRecordDetailScreen> {
           ),
           const SizedBox(height: 20),
           const _SectionTitle(
+            title: '핵심 성과 요약',
+            subtitle: '속도와 고도 변화를 수치로 비교해 보세요.',
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 460;
+              final columns = wide ? 3 : 2;
+              final width =
+                  (constraints.maxWidth - 10 * (columns - 1)) / columns;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  _AnalysisMetricCard(
+                    label: '총 이동 거리',
+                    value: formatDistanceMeters(session.totalDistanceMeters),
+                  ),
+                  _AnalysisMetricCard(
+                    label: '평균 속도',
+                    value: formatSpeedKmh(session.avgSpeedMps),
+                  ),
+                  _AnalysisMetricCard(
+                    label: '최고 속도',
+                    value: formatSpeedKmh(session.maxSpeedMps),
+                  ),
+                  _AnalysisMetricCard(
+                    label: '평균 고도',
+                    value: formatAltitudeMeters(summary.averageAltitudeMeters),
+                  ),
+                  _AnalysisMetricCard(
+                    label: '누적 상승',
+                    value:
+                        formatAltitudeMeters(summary.totalAltitudeGainMeters),
+                  ),
+                  _AnalysisMetricCard(
+                    label: '누적 하강',
+                    value:
+                        formatAltitudeMeters(summary.totalAltitudeLossMeters),
+                  ),
+                ].map((card) => SizedBox(width: width, child: card)).toList(),
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          const _SectionTitle(
             title: '고도와 속도 흐름',
-            subtitle: '한 번의 비행에서 고도와 속도가 어떻게 변했는지 빠르게 훑어볼 수 있게 구성했습니다.',
+            subtitle: '비행 시간에 따른 고도와 속도를 확인하세요.',
           ),
           const SizedBox(height: 12),
           FlightTrendChart(
             title: '시간 대비 고도 변화',
             samples: summary.timelineSamples,
-            color: const Color(0xFF2A9D8F),
+            color: const Color(0xFF006D65),
             unitLabel: '고도',
             valueBuilder: (sample) => sample.altitudeMeters,
             labelBuilder: formatAltitudeMeters,
@@ -399,7 +391,7 @@ class _FlightRecordDetailScreenState extends State<FlightRecordDetailScreen> {
           FlightTrendChart(
             title: '시간 대비 속도 변화',
             samples: summary.timelineSamples,
-            color: const Color(0xFFE76F51),
+            color: const Color(0xFFF97043),
             unitLabel: '속도',
             valueBuilder: (sample) => sample.speedMps,
             labelBuilder: formatSpeedKmh,
@@ -612,7 +604,7 @@ class _FlightRecordDetailScreenState extends State<FlightRecordDetailScreen> {
                   _AnalysisMetricCard(
                     label: '현재 풍향',
                     value: formatHeading(
-                      siteDetail.site.weather.windDirection.toDouble(),
+                      siteDetail.site.weather.windDirection?.toDouble(),
                     ),
                   ),
                   _AnalysisMetricCard(
@@ -909,106 +901,115 @@ class _AnalysisHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF264653),
-            Color(0xFF2A9D8F),
+    final hasSite = session.siteName.trim().isNotEmpty;
+    final date = formatDate(startedAt);
+    final accuracy = summary.averageAccuracyMeters;
+    final quality = accuracy == null
+        ? '참고용'
+        : accuracy <= 10
+            ? '양호'
+            : accuracy <= 25
+                ? '보통'
+                : '주의';
+    return Card(
+      color: Colors.white,
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  hasSite ? session.displaySiteName : date,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: const Color(0xFF0F2D34),
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                Text(
+                  '분석 품질 · $quality',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: const Color(0xFF006D65),
+                      ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [
+                hasSite ? date : session.displaySiteName,
+                if (session.region.trim().isNotEmpty) session.displayRegion,
+                '${formatTime(startedAt)} – ${endedAt == null ? '기록 중' : formatTime(endedAt!)}',
+              ].join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const Divider(height: 26),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _HeroInfo(label: '총 비행 시간', value: formatDuration(duration)),
+                const SizedBox(width: 12),
+                _HeroInfo(
+                  label: '최고 고도',
+                  value: formatAltitudeMeters(session.maxAltitudeMeters),
+                  highlight: true,
+                ),
+              ],
+            ),
           ],
         ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x22000000),
-            blurRadius: 24,
-            offset: Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            session.displaySiteName,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${formatDate(startedAt)} · ${session.displayRegion}',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.82),
-                ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              _HeroInfo(label: '시작', value: formatTime(startedAt)),
-              _HeroInfo(
-                label: '종료',
-                value: endedAt == null ? '기록 중' : formatTime(endedAt!),
-              ),
-              _HeroInfo(label: '총 비행 시간', value: formatDuration(duration)),
-              _HeroInfo(
-                label: '분석 품질',
-                value: summary.averageAccuracyMeters == null
-                    ? '참고용'
-                    : summary.averageAccuracyMeters! <= 10
-                        ? '양호'
-                        : summary.averageAccuracyMeters! <= 25
-                            ? '보통'
-                            : '주의',
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
 }
 
 class _HeroInfo extends StatelessWidget {
-  const _HeroInfo({
-    required this.label,
-    required this.value,
-  });
+  const _HeroInfo(
+      {required this.label, required this.value, this.highlight = false});
 
   final String label;
   final String value;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(16),
-      ),
+    return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.72),
-                ),
+          Row(
+            children: [
+              Icon(
+                highlight ? Icons.terrain_rounded : Icons.schedule_rounded,
+                size: 16,
+                color: highlight
+                    ? const Color(0xFFF97043)
+                    : const Color(0xFF006D65),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                  child: Text(label,
+                      style: Theme.of(context).textTheme.labelMedium)),
+            ],
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: highlight
+                        ? const Color(0xFF006D65)
+                        : const Color(0xFF0F2D34),
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
           ),
         ],
       ),
@@ -1049,62 +1050,32 @@ class _SectionTitle extends StatelessWidget {
 }
 
 class _AnalysisMetricCard extends StatelessWidget {
-  const _AnalysisMetricCard({
-    required this.label,
-    required this.value,
-  })  : hint = null,
-        isHero = false;
-
-  const _AnalysisMetricCard.hero({
-    required this.label,
-    required this.value,
-    this.hint,
-  }) : isHero = true;
+  const _AnalysisMetricCard({required this.label, required this.value});
 
   final String label;
   final String value;
-  final String? hint;
-  final bool isHero;
 
   @override
   Widget build(BuildContext context) {
-    final width = isHero ? 220.0 : 150.0;
-    return Container(
-      width: width,
-      padding: EdgeInsets.all(isHero ? 16 : 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: (isHero
-                    ? Theme.of(context).textTheme.headlineSmall
-                    : Theme.of(context).textTheme.titleLarge)
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          if (hint != null) ...[
-            const SizedBox(height: 8),
+    return Card(
+      color: Colors.white,
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
             Text(
-              hint!,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+              value,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: const Color(0xFF0F2D34),
+                    fontWeight: FontWeight.w800,
                   ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }

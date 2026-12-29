@@ -18,6 +18,8 @@
 
 변환한 자료에는 **사곡 이륙장**이 세 번 나왔습니다. 세 곳의 좌표가 다르고 풍향 메모도 각각 북서, 동풍, 남서였습니다. 이름으로 합치면 어느 지점의 바람을 보고 있는지 알기 어려워 세 지점을 모두 남겼습니다.
 
+처음에는 활공장을 고른 뒤 아래로 스크롤해야 시간별 예보가 보였습니다. 수업 시간까지 바람이 어떻게 달라질지 바로 비교할 수 있도록 **현재 바람과 다음 세 시간의 예보**를 지도 아래 한 줄에 모았습니다. 시간을 누르면 풍향계와 함께 기온, 풍속, 예상 돌풍도 바뀝니다.
+
 ### 비행 후에는 지형과 경로를 함께 봅니다
 
 기존 2D 비행 경로를 본 바람소리 회장은 비행을 직관적으로 돌아보려면 3D 지형 위에서 경로를 따라볼 수 있으면 좋겠다고 했습니다. SportsTrackLive 등 기존 앱을 직접 사용해 보고, AI와 함께 Android에서 Mapbox 기반 3D 리플레이를 빠르게 구현해 다시 보여드렸습니다. 경로를 더 직관적으로 이해할 수 있다는 긍정적인 반응을 들었습니다.
@@ -42,7 +44,7 @@
 
 | 단계 | 동작 | 관련 코드 |
 | --- | --- | --- |
-| 비행 전 | 지점을 선택하면 좌표로 Open-Meteo 예보를 조회합니다. | [KMZ 변환](para_project/frontend/tool/import_kmz_sites.py) · [지점 선택](para_project/frontend/lib/screens/site_list_screen.dart) · [날씨 조회](para_project/frontend/lib/core/live_weather_service.dart) |
+| 비행 전 | 지점을 선택하면 좌표로 Open-Meteo 예보를 조회합니다. | [KMZ 변환](para_project/frontend/tool/import_kmz_sites.py) · [지점 선택](para_project/frontend/lib/screens/site_list_screen.dart) · [날씨 조회](para_project/frontend/lib/core/live_weather_service.dart) · [시간별 비교](para_project/frontend/lib/widgets/wind_briefing.dart) |
 | 비행 중 | 네트워크 연결과 관계없이 위치와 고도를 기기에 기록합니다. | [기록 저장](para_project/frontend/lib/core/flight_record_manager.dart) · [위치 필터](para_project/frontend/lib/core/telemetry_filter.dart) |
 | 비행 후 | 기록 사이의 위치를 시간에 맞춰 계산하고 3D 지형 위에 표시합니다. | [재생 계산](para_project/frontend/lib/core/flight_analysis_replay.dart) · [3D 지도](para_project/frontend/lib/widgets/flight_analysis_3d_view.dart) · [비행일지 작성](para_project/frontend/lib/screens/flight_journal_composer_screen.dart) |
 
@@ -56,7 +58,7 @@ flutter pub get
 flutter run -d chrome
 ```
 
-로그인 화면에 입력된 샘플 계정으로 접속해 **지도 → 사이트 목록**에서 `사곡`을 검색해 보세요. 세 이륙장의 풍향 메모를 비교한 뒤 **사이트 상세**에서 선택한 지점의 예보를 확인할 수 있습니다.
+로그인 화면에 입력된 샘플 계정으로 접속해 **지도 → 활공장 검색**에서 `사곡`을 검색해 보세요. 세 이륙장의 풍향 메모를 비교하고 이름을 누르면 지도가 그 위치로 이동합니다. 시간대를 누르면 풍향계, 기온, 풍속이 함께 바뀝니다.
 
 - 협회 자료에서 변환한 141개 지점과 [FastAPI의 예제 활공장](para_project/backend/app/services/seeds.py) 4곳은 구분해 표시합니다.
 - 지도와 좌표별 날씨를 불러오려면 인터넷 연결이 필요합니다. Chrome은 2D를 지원합니다. 3D 재생에는 Android 기기, Mapbox 설정과 저장된 경로가 필요합니다.

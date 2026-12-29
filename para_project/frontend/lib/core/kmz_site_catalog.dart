@@ -265,7 +265,7 @@ class ImportedParaglidingSite {
       observedAt: weather.observedAt,
       averageWindSpeed:
           weather.windSpeedMps ?? firstForecast?.windSpeedMps ?? 0,
-      windDirection: weather.windDirection ?? firstForecast?.windDirection ?? 0,
+      windDirection: weather.windDirection,
       gustSpeed: firstForecast?.gustSpeedMps ??
           firstForecast?.windSpeedMps ??
           weather.windSpeedMps ??
@@ -303,11 +303,16 @@ class ImportedParaglidingSite {
       if (currentGust >= 10.0) {
         reasons.add('돌풍이 강합니다.');
       }
-    } else if (currentWind >= 6.5 ||
+    } else if (weather.windDirection == null ||
+        weather.windSpeedMps == null ||
+        currentWind >= 6.5 ||
         currentGust >= 8.0 ||
         directionOk == false) {
       status = FlightStatus.caution;
       score = 64;
+      if (weather.windDirection == null || weather.windSpeedMps == null) {
+        reasons.add('현재 풍향이나 풍속이 누락되어 바람 상태를 확인할 수 없습니다.');
+      }
       if (currentWind >= 6.5) {
         reasons.add('바람이 강한 편입니다.');
       }

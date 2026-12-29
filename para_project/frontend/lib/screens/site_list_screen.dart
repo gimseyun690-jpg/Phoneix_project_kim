@@ -5,7 +5,6 @@ import '../core/favorite_sites_store.dart';
 import '../core/kmz_site_catalog.dart';
 import '../models/app_models.dart';
 import '../repositories/app_repository.dart';
-import '../widgets/status_chip.dart';
 
 class SiteListScreen extends StatefulWidget {
   const SiteListScreen({
@@ -34,6 +33,7 @@ class _SiteListScreenState extends State<SiteListScreen> {
   late Future<List<SiteSummary>> _future;
   Set<String> _favoriteKeys = <String>{};
   bool _favoritesOnly = false;
+  String _query = '';
 
   @override
   void initState() {
@@ -59,10 +59,12 @@ class _SiteListScreenState extends State<SiteListScreen> {
   }
 
   void _search() {
+    FocusScope.of(context).unfocus();
     setState(() {
+      _query = _searchController.text.trim();
       _future = widget.repository.getSites(
         pilotLevel: widget.user.pilotLevel,
-        query: _searchController.text.trim(),
+        query: _query,
       );
     });
   }
@@ -92,7 +94,7 @@ class _SiteListScreenState extends State<SiteListScreen> {
   }
 
   List<ImportedParaglidingSite> _filterImportedSites() {
-    final query = _searchController.text.trim();
+    final query = _query;
     var filtered = widget.importedSites.where((site) {
       if (query.isEmpty) {
         return true;
@@ -126,49 +128,38 @@ class _SiteListScreenState extends State<SiteListScreen> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: TextField(
+            controller: _searchController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _search(),
+            decoration: InputDecoration(
+              hintText: '활공장 이름 · 지역',
+              filled: true,
+              fillColor: Colors.white,
+              prefixIcon: const Icon(Icons.search, color: Color(0xFF006D65)),
+              suffixIcon: TextButton(
+                onPressed: _search,
+                child: const Text('검색'),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      onSubmitted: (_) => _search(),
-                      decoration: const InputDecoration(
-                        hintText: '비행장 이름이나 지역명을 검색해보세요',
-                        prefixIcon: Icon(Icons.search),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton(
-                    onPressed: _search,
-                    child: const Text('검색'),
-                  ),
-                ],
+              FilterChip(
+                label: const Text('즐겨찾기만 보기'),
+                selected: _favoritesOnly,
+                onSelected: (value) => setState(() => _favoritesOnly = value),
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  FilterChip(
-                    label: const Text('즐겨찾기만 보기'),
-                    selected: _favoritesOnly,
-                    onSelected: (value) {
-                      setState(() {
-                        _favoritesOnly = value;
-                      });
-                    },
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '검색 후 별표를 누르면 홈 즐겨찾기에 바로 추가됩니다.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
+              if (widget.onSelectSiteForMap != null)
+                Text('활공장을 누르면 지도가 열려요',
+                    style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
@@ -180,40 +171,37 @@ class _SiteListScreenState extends State<SiteListScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snapshot.hasError) {
-                return const Center(
-                  child: Text('사이트 목록을 불러오지 못했습니다.'),
+                return Center(
+                  child: TextButton.icon(
+                    onPressed: _search,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('활공장 다시 불러오기'),
+                  ),
                 );
               }
-
               final registeredSites = _filterRegisteredSites(
                   snapshot.data ?? const <SiteSummary>[]);
               if (registeredSites.isEmpty && importedSites.isEmpty) {
                 return Center(
                   child: Text(
-                    _favoritesOnly ? '즐겨찾기한 사이트가 없습니다.' : '검색 결과가 없습니다.',
+                    _favoritesOnly && _query.isEmpty
+                        ? '별표를 눌러 자주 가는 활공장을 추가하세요.'
+                        : '검색 결과가 없습니다.',
                   ),
                 );
               }
 
               return ListView(
-                padding: const EdgeInsets.all(16),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                 children: [
                   if (registeredSites.isNotEmpty) ...[
-                    const _SectionHeader(
-                      title: '주요 비행장',
-                      description: '현재 상태와 날씨 요약, 비행 참고 정보를 함께 확인할 수 있습니다.',
-                    ),
-                    const SizedBox(height: 12),
+                    _sectionHeader('주요 비행장', registeredSites.length),
                     ...registeredSites.map(_buildRegisteredCard),
                   ],
                   if (importedSites.isNotEmpty) ...[
-                    if (registeredSites.isNotEmpty) const SizedBox(height: 6),
-                    _SectionHeader(
-                      title: '추가 이륙장',
-                      description:
-                          '주변에서 많이 찾는 이륙장 ${importedSites.length}곳을 함께 볼 수 있습니다. 즐겨찾기에 담아 홈에서 빠르게 확인할 수 있습니다.',
-                    ),
-                    const SizedBox(height: 12),
+                    _sectionHeader('추가 이륙장', importedSites.length),
                     ...importedSites.map(_buildImportedCard),
                   ],
                 ],
@@ -225,351 +213,168 @@ class _SiteListScreenState extends State<SiteListScreen> {
     );
   }
 
-  Widget _buildRegisteredCard(SiteSummary site) {
-    final selected = widget.selectedSite?.matchesRegistered(site.id) ?? false;
-    final isFavorite = _isRegisteredFavorite(site.id);
-
+  Widget _sectionHeader(String title, int count) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        color: selected ? const Color(0xFFF2F8FB) : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: selected ? const Color(0xFF2F6B7A) : Colors.transparent,
-            width: 1.5,
+      padding: const EdgeInsets.only(top: 10, bottom: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: const Color(0xFF0F2D34),
+                    fontWeight: FontWeight.w800)),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          site.name,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _LabelChip(text: site.region),
-                            _LabelChip(
-                              text: site.difficulty.siteDifficultyLabel,
-                            ),
-                            _LabelChip(
-                              text: site.beginnerAllowed ? '초급 가능' : '초급 제한',
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => _toggleFavorite(
-                      FavoriteSiteEntry.registered(site.id),
-                      site.name,
-                    ),
-                    icon: Icon(
-                      isFavorite
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: isFavorite
-                          ? const Color(0xFFE0A106)
-                          : const Color(0xFF607080),
-                    ),
-                    tooltip: isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가',
-                  ),
-                  StatusChip(status: site.assessment.status),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(site.shortDescription),
-              const SizedBox(height: 12),
-              Text(
-                '현재 요약: ${site.assessment.summaryText}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  if (widget.onSelectSiteForMap != null)
-                    OutlinedButton.icon(
-                      onPressed: () => widget.onSelectSiteForMap!(
-                        MapSiteSelection.registered(site.id),
-                      ),
-                      icon: const Icon(Icons.map_rounded, size: 18),
-                      label: Text(selected ? '지도에서 선택됨' : '지도에서 보기'),
-                    ),
-                  if (widget.onSelectSiteForMap != null)
-                    const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.tonal(
-                      onPressed: () {
-                        Navigator.pushNamed(
-                          context,
-                          AppRoutes.siteDetail,
-                          arguments: SiteDetailArgs(
-                            siteId: site.id,
-                            pilotLevel: widget.user.pilotLevel,
-                          ),
-                        );
-                      },
-                      child: const Text('사이트 상세'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+          Text('$count곳',
+              style: const TextStyle(
+                  color: Color(0xFF006D65), fontWeight: FontWeight.w700)),
+        ],
       ),
+    );
+  }
+
+  Widget _buildRegisteredCard(SiteSummary site) {
+    return _siteRow(
+      name: site.name,
+      metadata:
+          '${site.region} · ${site.difficulty.siteDifficultyLabel}${site.beginnerAllowed ? '' : ' · 초급 제한'}',
+      selected: widget.selectedSite?.matchesRegistered(site.id) ?? false,
+      favorite: FavoriteSiteEntry.registered(site.id),
+      mapSelection: MapSiteSelection.registered(site.id),
+      detail:
+          SiteDetailArgs(siteId: site.id, pilotLevel: widget.user.pilotLevel),
     );
   }
 
   Widget _buildImportedCard(ImportedParaglidingSite site) {
-    final selected =
-        widget.selectedSite?.matchesImported(site.sourceId) ?? false;
-    final isFavorite = _isImportedFavorite(site.sourceId);
-    final quality = site.dataQuality;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        color: selected ? const Color(0xFFF0FBFB) : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: selected ? const Color(0xFF0F8B8D) : Colors.transparent,
-            width: 1.5,
-          ),
+    final memo = site.summaryLine.trim().isEmpty
+        ? site.descriptionText.trim()
+        : site.summaryLine.trim();
+    return _siteRow(
+      name: site.name,
+      metadata: [
+        if (site.regionHint.trim().isNotEmpty) site.regionLabel,
+        site.siteTypeLabel,
+        site.dataQuality.label,
+      ].join(' · '),
+      selected: widget.selectedSite?.matchesImported(site.sourceId) ?? false,
+      favorite: FavoriteSiteEntry.imported(site.sourceId),
+      mapSelection: MapSiteSelection.imported(site.sourceId),
+      detail: SiteDetailArgs(
+          importedSite: site, pilotLevel: widget.user.pilotLevel),
+      notes: [
+        Text(
+          site.hasPreferredWindInfo
+              ? '참고 풍향  ${site.preferredWindLabel}'
+              : '풍향 정보 없음',
+          style: const TextStyle(
+              color: Color(0xFF006D65), fontWeight: FontWeight.w700),
         ),
+        if (memo.isNotEmpty) Text('메모  $memo'),
+        if (site.stationLabel != null) Text('관측 지점  ${site.stationLabel}'),
+        if (site.windyUrl != null || site.windguruUrl != null)
+          Text([
+            if (site.windyUrl != null) 'Windy',
+            if (site.windguruUrl != null) 'Windguru',
+            '상세 예보 링크',
+          ].join(' · ')),
+      ],
+    );
+  }
+
+  Widget _siteRow({
+    required String name,
+    required String metadata,
+    required bool selected,
+    required FavoriteSiteEntry favorite,
+    required MapSiteSelection mapSelection,
+    required SiteDetailArgs detail,
+    List<Widget> notes = const [],
+  }) {
+    final isFavorite = _favoriteKeys.contains(favorite.storageKey);
+    final showMap = widget.onSelectSiteForMap;
+    void openDetail() {
+      Navigator.pushNamed(context, AppRoutes.siteDetail, arguments: detail);
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
+      color: selected ? const Color(0xFFE6F6F2) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? const Color(0xFF006D65) : const Color(0xFFDDEAE7),
+        ),
+      ),
+      child: InkWell(
+        onTap: showMap == null ? openDetail : () => showMap(mapSelection),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Icon(
+                    selected ? Icons.location_on : Icons.map_outlined,
+                    semanticLabel: selected ? '지도에서 선택됨' : '지도에서 보기',
+                    size: 21,
+                    color: selected
+                        ? const Color(0xFFF97043)
+                        : const Color(0xFF006D65),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          site.name,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _LabelChip(text: site.regionLabel),
-                            _LabelChip(text: site.siteTypeLabel),
-                            _LabelChip(text: site.preferredWindLabel),
-                            _QualityChip(quality: quality),
-                            if (site.windyUrl != null)
-                              const _LabelChip(text: '상세 예보 링크'),
-                            if (site.windguruUrl != null)
-                              const _LabelChip(text: '바람 예보 링크'),
-                          ],
-                        ),
+                        Text(name,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                    color: const Color(0xFF0F2D34),
+                                    fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Text(metadata,
+                            style: Theme.of(context).textTheme.bodySmall),
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => _toggleFavorite(
-                      FavoriteSiteEntry.imported(site.sourceId),
-                      site.name,
+                  if (showMap != null)
+                    TextButton(
+                      onPressed: openDetail,
+                      style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8)),
+                      child: const Text('사이트 상세'),
                     ),
+                  IconButton(
+                    tooltip: isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가',
+                    onPressed: () => _toggleFavorite(favorite, name),
                     icon: Icon(
                       isFavorite
                           ? Icons.star_rounded
                           : Icons.star_border_rounded,
                       color: isFavorite
-                          ? const Color(0xFFE0A106)
-                          : const Color(0xFF607080),
-                    ),
-                    tooltip: isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가',
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE0F4F4),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Text(
-                      '추가 이륙장',
-                      style: TextStyle(
-                        color: Color(0xFF0B5B5C),
-                        fontWeight: FontWeight.w700,
-                      ),
+                          ? const Color(0xFFF97043)
+                          : const Color(0xFF526D73),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Text(
-                site.summaryLine.isEmpty
-                    ? (site.descriptionText.trim().isEmpty
-                        ? quality.summaryText
-                        : site.descriptionText)
-                    : site.summaryLine,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                quality.summaryText,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFF56707C),
+              if (notes.isNotEmpty) ...[
+                const Divider(height: 20, endIndent: 10),
+                for (final note in notes)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10, bottom: 4),
+                    child: DefaultTextStyle(
+                      style: Theme.of(context).textTheme.bodySmall!,
+                      child: note,
                     ),
-              ),
-              if (site.stationLabel != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '가까운 관측 지점: ${site.stationLabel}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                  ),
               ],
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  if (widget.onSelectSiteForMap != null)
-                    OutlinedButton.icon(
-                      onPressed: () => widget.onSelectSiteForMap!(
-                        MapSiteSelection.imported(site.sourceId),
-                      ),
-                      icon: const Icon(Icons.map_rounded, size: 18),
-                      label: Text(selected ? '지도에서 선택됨' : '지도에서 보기'),
-                    ),
-                  if (widget.onSelectSiteForMap != null)
-                    const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.tonal(
-                      onPressed: () {
-                        Navigator.pushNamed(
-                          context,
-                          AppRoutes.siteDetail,
-                          arguments: SiteDetailArgs(
-                            importedSite: site,
-                            pilotLevel: widget.user.pilotLevel,
-                          ),
-                        );
-                      },
-                      child: const Text('사이트 상세'),
-                    ),
-                  ),
-                ],
-              ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.description,
-  });
-
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
-              ?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          description,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    );
-  }
-}
-
-class _LabelChip extends StatelessWidget {
-  const _LabelChip({
-    required this.text,
-  });
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF4F7F8),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(text),
-    );
-  }
-}
-
-class _QualityChip extends StatelessWidget {
-  const _QualityChip({required this.quality});
-
-  final ImportedSiteDataQuality quality;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = switch (quality.level) {
-      ImportedSiteDataQualityLevel.rich => (
-          background: const Color(0xFFE7F4EE),
-          foreground: const Color(0xFF217A4C),
-        ),
-      ImportedSiteDataQualityLevel.moderate => (
-          background: const Color(0xFFFFF2DB),
-          foreground: const Color(0xFF8C5B00),
-        ),
-      ImportedSiteDataQualityLevel.limited => (
-          background: const Color(0xFFFCE9E4),
-          foreground: const Color(0xFF9A3412),
-        ),
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: colors.background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        quality.label,
-        style: TextStyle(
-          color: colors.foreground,
-          fontWeight: FontWeight.w700,
         ),
       ),
     );

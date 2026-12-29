@@ -61,7 +61,10 @@ class SiteCard extends StatelessWidget {
                       value:
                           '${site.weather.averageWindSpeed.toStringAsFixed(1)} m/s'),
                   _MetricPill(
-                      label: '풍향', value: '${site.weather.windDirection}°'),
+                      label: '풍향',
+                      value: site.weather.windDirection == null
+                          ? '미수신'
+                          : '${site.weather.windDirection}°'),
                   _MetricPill(
                       label: '돌풍',
                       value:

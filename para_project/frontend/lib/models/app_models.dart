@@ -127,14 +127,14 @@ class HourlyForecast {
 
   final String timeLabel;
   final double averageWindSpeed;
-  final int windDirection;
+  final int? windDirection;
   final double gustSpeed;
   final double? precipitationMm;
 
   factory HourlyForecast.fromJson(Map<String, dynamic> json) => HourlyForecast(
         timeLabel: json['time_label'] as String,
         averageWindSpeed: (json['average_wind_speed'] as num).toDouble(),
-        windDirection: json['wind_direction'] as int,
+        windDirection: json['wind_direction'] as int?,
         gustSpeed: (json['gust_speed'] as num).toDouble(),
         precipitationMm: (json['precipitation_mm'] as num?)?.toDouble(),
       );
@@ -153,7 +153,7 @@ class WeatherSnapshot {
 
   final DateTime observedAt;
   final double averageWindSpeed;
-  final int windDirection;
+  final int? windDirection;
   final double gustSpeed;
   final double? precipitationMm;
   final String summary;
@@ -163,7 +163,7 @@ class WeatherSnapshot {
       WeatherSnapshot(
         observedAt: DateTime.parse(json['observed_at'] as String).toLocal(),
         averageWindSpeed: (json['average_wind_speed'] as num).toDouble(),
-        windDirection: json['wind_direction'] as int,
+        windDirection: json['wind_direction'] as int?,
         gustSpeed: (json['gust_speed'] as num).toDouble(),
         precipitationMm: (json['precipitation_mm'] as num?)?.toDouble(),
         summary: json['summary'] as String,

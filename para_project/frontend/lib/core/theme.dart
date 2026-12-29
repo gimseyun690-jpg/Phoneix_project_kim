@@ -1,29 +1,44 @@
 import 'package:flutter/material.dart';
 
 ThemeData buildAppTheme() {
-  const seed = Color(0xFF264653);
+  const seed = Color(0xFF006D65);
 
   final colorScheme = ColorScheme.fromSeed(
     seedColor: seed,
     brightness: Brightness.light,
+    primary: seed,
+    onPrimary: Colors.white,
+    onSurface: const Color(0xff0f2d34),
+    primaryContainer: const Color(0xffdff4ef),
+    onPrimaryContainer: seed,
   );
 
   return ThemeData(
     colorScheme: colorScheme,
     useMaterial3: true,
-    scaffoldBackgroundColor: const Color(0xFFF4F7F8),
+    scaffoldBackgroundColor: const Color(0xFFF2F7F6),
     appBarTheme: const AppBarTheme(
       centerTitle: false,
       elevation: 0,
-      backgroundColor: Color(0xFFF4F7F8),
+      backgroundColor: Color(0xFFF2F7F6),
       surfaceTintColor: Colors.transparent,
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 68,
+      height: 62,
+      backgroundColor: Colors.white,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: const Color(0xffdff4ef),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          size: 23,
+          color: states.contains(WidgetState.selected)
+              ? seed
+              : const Color(0xff60787a))),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final isSelected = states.contains(WidgetState.selected);
         return TextStyle(
-          fontSize: isSelected ? 12 : 11,
+          fontSize: 11,
+          color: isSelected ? seed : const Color(0xff50696f),
           fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
         );
       }),

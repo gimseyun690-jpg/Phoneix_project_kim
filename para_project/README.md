@@ -8,7 +8,7 @@
 
 | 기능 | 코드에서 확인할 내용 |
 | --- | --- |
-| [활공장과 날씨](frontend/lib/screens/site_detail_screen.dart) | [KMZ에서 변환한 지점](frontend/lib/core/kmz_site_catalog.dart)과 서버에 등록된 활공장을 구분해 좌표별 예보를 조회합니다. |
+| [활공장과 날씨](frontend/lib/screens/korea_maps_screen.dart) | [KMZ에서 변환한 지점](frontend/lib/core/kmz_site_catalog.dart)과 서버에 등록된 활공장을 구분해 좌표별 예보를 조회합니다. |
 | [비행 기록](frontend/lib/core/flight_record_manager.dart) | 위치와 고도를 기기에 저장하고 경로를 JSON 파일로 공유합니다. |
 | [리플레이](frontend/lib/widgets/flight_analysis_replay_section.dart) | 2D 경로를 재생하거나 Android에서 Mapbox 3D 지형과 자동 카메라를 사용합니다. |
 | [활공장 평가](backend/app/services/assessment.py) | FastAPI가 사이트별 기준, 저장된 기상 관측값, 조종 수준에 따라 점수와 사유를 계산합니다. |
@@ -23,14 +23,14 @@ flutter pub get
 flutter run -d chrome
 ```
 
-기본 입력된 샘플 계정으로 **로그인 → 지도 → 사이트 목록**에 들어가 `사곡`을 검색합니다. 이름이 같은 세 지점의 풍향 메모를 비교하고 **사이트 상세**에서 시간대별 예보를 확인할 수 있습니다. 즐겨찾기에 추가하면 다음에는 홈에서 바로 열 수 있습니다.
+기본 입력된 샘플 계정으로 **로그인 → 지도 → 활공장 검색**에 들어가 `사곡`을 검색합니다. 이름이 같은 세 지점의 풍향 메모를 비교하고 이름을 누르면 지도에서 시간대별 예보를 확인할 수 있습니다. 즐겨찾기에 추가하면 다음에는 홈에서 바로 열 수 있습니다.
 
 Chrome은 2D로 동작합니다. **비행 → 저장된 비행 기록**에는 직접 기록한 경로가 표시됩니다. 샘플 계정에는 실제 비행 경로가 포함되지 않습니다. [Android 실행과 3D 설정](frontend/README.md)을 참고하세요.
 
 ## 데이터가 오는 곳
 
 - **계정과 운영 정보**는 [모의 저장소](frontend/lib/repositories/mock_app_repository.dart) 또는 [API 저장소](frontend/lib/repositories/api_app_repository.dart)가 제공합니다. 개발 모드는 모의 저장소를 기본으로 사용합니다. 홈, 등록 활공장, 훈련 기록과 공지가 여기에 해당합니다.
-- **지도와 예보**는 모의 모드에서도 인터넷을 사용합니다. [기상 조회 코드](frontend/lib/core/live_weather_service.dart)는 선택한 좌표로 Open-Meteo에 요청합니다. 외부 조회에 실패하면 등록 활공장의 예제 정보가 표시될 수 있습니다. 화면의 관측 시각과 출처를 확인하세요.
+- **지도와 예보**는 모의 모드에서도 인터넷을 사용합니다. [기상 조회 코드](frontend/lib/core/live_weather_service.dart)는 선택한 좌표로 Open-Meteo에 요청합니다. 등록 비행장 자료로 대체한 값은 실황과 구분합니다. 지정한 좌표의 예보를 받지 못하면 지도에 미수신으로 표시합니다. 풍향 정보가 빠진 경우에도 북풍(0°)과 구분합니다.
 - **비행 경로**는 기기에 저장합니다. API를 연결해도 서버와 자동 동기화되지 않습니다. 위치 권한이 필요하며 앱 종료나 기기의 백그라운드 제한으로 기록이 중단될 수 있습니다.
 
 > 앱의 기상 정보와 등급은 참고용입니다. 등록 활공장에 대한 API 평가에는 데이터베이스의 최신 스냅샷을 사용합니다. 예제 데이터로 산출한 등급은 실제 비행 가능 여부를 나타내지 않습니다.

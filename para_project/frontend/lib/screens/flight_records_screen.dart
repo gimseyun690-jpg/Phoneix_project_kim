@@ -309,44 +309,56 @@ class _FlightRecordsScreenState extends State<FlightRecordsScreen> {
         return RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
               Card(
+                margin: EdgeInsets.zero,
+                color: Colors.white,
                 child: Padding(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
+                          Icon(
+                            activeSession == null
+                                ? Icons.paragliding_rounded
+                                : Icons.fiber_manual_record_rounded,
+                            color: activeSession == null
+                                ? const Color(0xFF006D65)
+                                : const Color(0xFFF97043),
+                          ),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               activeSession == null ? '비행 기록 센터' : '진행 중인 비행',
                               style: Theme.of(context)
                                   .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
+                                  .titleLarge
+                                  ?.copyWith(
+                                    color: const Color(0xFF0F2D34),
+                                    fontWeight: FontWeight.w800,
+                                  ),
                             ),
                           ),
                           if (activeSession != null)
                             const _StatusPill(
                               text: '실시간 기록 중',
-                              color: Color(0xFFE76F51),
+                              color: Color(0xFF963513),
                               backgroundColor: Color(0xFFFCE9E4),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       if (activeSession == null) ...[
-                        Text(
-                          '이륙 전부터 착륙 후 저장까지 한 흐름으로 기록합니다. 네트워크가 끊겨도 기록은 먼저 기기에 저장되고, 실시간 화면과 기록 상세에서 이어서 확인할 수 있습니다.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 14),
                         DropdownButtonFormField<int?>(
                           initialValue: _selectedSiteId,
+                          isExpanded: true,
                           decoration: const InputDecoration(
                             labelText: '기준 비행장',
+                            prefixIcon: Icon(Icons.place_outlined),
+                            isDense: true,
                           ),
                           items: [
                             const DropdownMenuItem<int?>(
@@ -478,19 +490,26 @@ class _FlightRecordsScreenState extends State<FlightRecordsScreen> {
                           },
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF4F7F8),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Text(
-                          activeSession == null
-                              ? '기록을 시작하면 위치 추적과 저장이 바로 이어집니다. 화면을 벗어나도 기록을 최대한 유지하도록 배경 추적을 강화했습니다.'
-                              : '실시간 지도 화면에서 현재 경로, 현재 온도, 한국형 참고 구역 상태를 바로 확인할 수 있습니다.',
-                        ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            activeSession == null
+                                ? Icons.offline_pin_outlined
+                                : Icons.map_outlined,
+                            color: const Color(0xFF006D65),
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              activeSession == null
+                                  ? '인터넷이 끊겨도 비행 기록은 기기에 저장돼요.'
+                                  : '비행 모드에서 현재 경로와 주변 구역을 확인하세요.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        ],
                       ),
                       if (manager.errorMessage != null) ...[
                         const SizedBox(height: 10),
@@ -549,15 +568,28 @@ class _FlightRecordsScreenState extends State<FlightRecordsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              Text(
-                '저장된 비행 기록',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '저장된 비행 기록',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: const Color(0xFF0F2D34),
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  ),
+                  Text(
+                    '${manager.sessions.length}건',
+                    style: const TextStyle(
+                      color: Color(0xFF006D65),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               if (manager.sessions.isEmpty)
                 const Card(
                   child: Padding(
@@ -565,117 +597,119 @@ class _FlightRecordsScreenState extends State<FlightRecordsScreen> {
                     child: Text('저장된 비행 기록이 없습니다.'),
                   ),
                 ),
-              ...manager.sessions.map(
-                (session) => Card(
+              ...manager.sessions.map((session) {
+                final post =
+                    widget.communityManager.findPostBySessionId(session.id);
+                void openAnalysis() {
+                  Navigator.pushNamed(
+                    context,
+                    AppRoutes.flightRecordDetail,
+                    arguments: FlightRecordDetailArgs(sessionId: session.id),
+                  );
+                }
+
+                final hasSite = session.siteName.trim().isNotEmpty;
+                final date = formatDate(session.startedAt);
+                return Card(
+                  color: Colors.white,
+                  clipBehavior: Clip.antiAlias,
                   margin: const EdgeInsets.only(bottom: 12),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(16),
-                    title: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          session.displaySiteName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '비행 시작 ${formatTime(session.startedAt)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                        ),
-                      ],
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                  child: InkWell(
+                    onTap: openAnalysis,
+                    onLongPress: () => _confirmDeleteSession(session),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${formatDate(session.startedAt)} · ${session.displayRegion}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _ChipText(text: formatDuration(session.duration)),
-                              _ChipText(
-                                text: formatDistanceMeters(
-                                  session.totalDistanceMeters,
-                                ),
-                              ),
-                              _ChipText(
-                                text:
-                                    '최고 ${formatAltitudeMeters(session.maxAltitudeMeters)}',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
                           Row(
                             children: [
+                              const Icon(Icons.flight_takeoff_rounded,
+                                  size: 22, color: Color(0xFF006D65)),
+                              const SizedBox(width: 8),
                               Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () {
-                                    final existingPost = widget.communityManager
-                                        .findPostBySessionId(session.id);
-                                    Navigator.pushNamed(
-                                      context,
-                                      existingPost == null
-                                          ? AppRoutes.flightJournalComposer
-                                          : AppRoutes.communityPostDetail,
-                                      arguments: existingPost == null
-                                          ? FlightJournalComposerArgs(
-                                              sessionId: session.id,
-                                            )
-                                          : CommunityPostDetailArgs(
-                                              postId: existingPost.id,
-                                            ),
-                                    );
-                                  },
-                                  icon: Icon(
-                                    widget.communityManager.findPostBySessionId(
-                                                session.id) ==
-                                            null
-                                        ? Icons.edit_note_rounded
-                                        : Icons.forum_outlined,
-                                  ),
-                                  label: Text(
-                                    widget.communityManager.findPostBySessionId(
-                                                session.id) ==
-                                            null
-                                        ? '비행일지 작성'
-                                        : '작성한 글 보기',
-                                  ),
+                                child: Text(
+                                  hasSite ? session.displaySiteName : date,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleLarge
+                                      ?.copyWith(
+                                        color: const Color(0xFF0F2D34),
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                 ),
+                              ),
+                              const Icon(Icons.chevron_right,
+                                  color: Color(0xFF006D65)),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              hasSite ? date : session.displaySiteName,
+                              if (session.region.trim().isNotEmpty)
+                                session.displayRegion,
+                              '비행 시작 ${formatTime(session.startedAt)}',
+                            ].join(' · '),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              _RecordMetric(
+                                  label: '비행 시간',
+                                  value: formatDuration(session.duration)),
+                              _RecordMetric(
+                                  label: '이동 거리',
+                                  value: formatDistanceMeters(
+                                      session.totalDistanceMeters)),
+                              _RecordMetric(
+                                  label: '최고 고도',
+                                  value: formatAltitudeMeters(
+                                      session.maxAltitudeMeters),
+                                  highlight: true),
+                            ],
+                          ),
+                          const Divider(height: 28),
+                          OverflowBar(
+                            alignment: MainAxisAlignment.spaceBetween,
+                            overflowSpacing: 6,
+                            spacing: 6,
+                            children: [
+                              TextButton.icon(
+                                onPressed: () {
+                                  Navigator.pushNamed(
+                                    context,
+                                    post == null
+                                        ? AppRoutes.flightJournalComposer
+                                        : AppRoutes.communityPostDetail,
+                                    arguments: post == null
+                                        ? FlightJournalComposerArgs(
+                                            sessionId: session.id)
+                                        : CommunityPostDetailArgs(
+                                            postId: post.id),
+                                  );
+                                },
+                                icon: Icon(post == null
+                                    ? Icons.edit_note_rounded
+                                    : Icons.forum_outlined),
+                                label:
+                                    Text(post == null ? '비행일지 작성' : '작성한 글 보기'),
+                              ),
+                              FilledButton.tonalIcon(
+                                onPressed: openAnalysis,
+                                icon: const Icon(
+                                    Icons.play_circle_outline_rounded),
+                                label: const Text('비행 분석 보기'),
                               ),
                             ],
                           ),
                         ],
                       ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      Navigator.pushNamed(
-                        context,
-                        AppRoutes.flightRecordDetail,
-                        arguments:
-                            FlightRecordDetailArgs(sessionId: session.id),
-                      );
-                    },
-                    onLongPress: () => _confirmDeleteSession(session),
                   ),
-                ),
-              ),
+                );
+              }),
             ],
           ),
         );
@@ -719,20 +753,39 @@ class _StatCard extends StatelessWidget {
   }
 }
 
-class _ChipText extends StatelessWidget {
-  const _ChipText({required this.text});
+class _RecordMetric extends StatelessWidget {
+  const _RecordMetric(
+      {required this.label, required this.value, this.highlight = false});
 
-  final String text;
+  final String label;
+  final String value;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF4F7F8),
-        borderRadius: BorderRadius.circular(999),
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: highlight
+                          ? const Color(0xFF006D65)
+                          : const Color(0xFF0F2D34),
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+            ),
+          ],
+        ),
       ),
-      child: Text(text),
     );
   }
 }

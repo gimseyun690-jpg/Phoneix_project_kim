@@ -4,7 +4,7 @@
 
 | 화면 | 확인할 동작 | 주요 코드 |
 | --- | --- | --- |
-| 지도 → 사이트 목록 | 이름과 지역, 풍향 메모를 검색하고 지점별 예보를 확인합니다. | [검색](lib/screens/site_list_screen.dart) · [지점 정보](lib/core/kmz_site_catalog.dart) · [기상 조회](lib/core/live_weather_service.dart) |
+| 지도 → 활공장 검색 | 이름과 지역, 풍향 메모를 검색하고 지점별 예보를 확인합니다. | [검색](lib/screens/site_list_screen.dart) · [지점 정보](lib/core/kmz_site_catalog.dart) · [기상 조회](lib/core/live_weather_service.dart) |
 | 비행 → 비행 기록 시작 | 위치와 고도를 수집해 기기에 저장합니다. | [기록 관리](lib/core/flight_record_manager.dart) · [위치 필터](lib/core/telemetry_filter.dart) |
 | 비행 → 저장된 비행 기록 | 기록 한 건을 열고 경로와 고도 변화를 재생합니다. | [비행 분석](lib/screens/flight_record_detail_screen.dart) · [재생 구간](lib/core/flight_analysis_replay.dart) · [3D 카메라](lib/widgets/flight_analysis_3d_view.dart) |
 
@@ -19,8 +19,9 @@ flutter run -d chrome
 ```
 
 1. 기본 입력된 샘플 계정으로 로그인합니다. 개발 모드는 모의 저장소를 사용합니다.
-2. **지도 → 사이트 목록**에서 `사곡`을 검색합니다. 같은 이름의 세 지점을 북서, 동풍, 남서 메모로 구분할 수 있습니다.
-3. **사이트 상세**에서 풍향, 풍속, 관측 시각과 예보를 확인합니다. 목록으로 돌아와 별표를 누르면 홈의 즐겨찾기에서 다시 열 수 있습니다.
+2. **지도 → 활공장 검색**에서 `사곡`을 검색합니다. 같은 이름의 세 지점을 북서, 동풍, 남서 메모로 구분할 수 있습니다.
+3. 활공장 이름을 누르면 지도가 해당 지점으로 이동합니다. 현재 풍향·풍속과 이후 세 시간대의 예보를 비교하고, 시간을 눌러 기온과 돌풍을 확인합니다. 주황색 바늘은 바람이 불어오는 방향입니다. 별표로 저장하면 홈의 즐겨찾기에 추가됩니다.
+4. 겹친 지점은 숫자로 묶어 표시합니다. 숫자를 누르면 확대됩니다. 지도 설정에서 지형·위성·일반 중 하나를 선택할 수 있습니다. 지형 모드는 멀리서 볼 때 위성 지도를, 확대하면 Esri World Hillshade를 표시합니다.
 
 Chrome은 2D만 지원합니다. 모의 모드에서도 지도와 좌표별 날씨는 외부 데이터를 요청합니다. 기상 등급과 예제 데이터는 참고용입니다.
 

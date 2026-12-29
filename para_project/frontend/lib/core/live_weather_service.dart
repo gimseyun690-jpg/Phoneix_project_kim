@@ -32,7 +32,7 @@ class LiveWeatherForecastItem {
     required this.time,
     this.temperatureCelsius,
     this.windSpeedMps,
-    this.windDirection = 0,
+    this.windDirection,
     this.gustSpeedMps,
     this.precipitationMm,
     this.weatherCode,
@@ -43,7 +43,7 @@ class LiveWeatherForecastItem {
   final DateTime time;
   final double? temperatureCelsius;
   final double? windSpeedMps;
-  final int windDirection;
+  final int? windDirection;
   final double? gustSpeedMps;
   final double? precipitationMm;
   final int? weatherCode;
@@ -97,6 +97,7 @@ class LiveWeatherService {
   LiveWeatherService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
+  static const _requestTimeout = Duration(seconds: 6);
 
   Future<LiveWeatherSnapshot> getCurrentWeather({
     required double latitude,
@@ -118,36 +119,38 @@ class LiveWeatherService {
           'wind_speed_unit': 'ms',
         },
       );
-      final response = await _client.get(uri);
-      if (response.statusCode < 400) {
+      final response = await _client.get(uri).timeout(_requestTimeout);
+      if (response.statusCode == 200) {
         final json =
             jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final currentWeather = json['current_weather'] as Map<String, dynamic>?;
-        final temperature =
-            (currentWeather?['temperature'] as num?)?.toDouble();
-        final windSpeed = (currentWeather?['windspeed'] as num?)?.toDouble();
-        final weatherCode = (currentWeather?['weathercode'] as num?)?.toInt();
-        final observedAt = DateTime.tryParse(
-              currentWeather?['time'] as String? ?? '',
-            )?.toLocal() ??
-            DateTime.now();
+        if (currentWeather == null || currentWeather.isEmpty) {
+          throw const FormatException('실황 데이터 없음');
+        }
+        final temperature = (currentWeather['temperature'] as num?)?.toDouble();
+        final windSpeed = (currentWeather['windspeed'] as num?)?.toDouble();
+        final direction = (currentWeather['winddirection'] as num?)?.toInt();
+        final weatherCode = (currentWeather['weathercode'] as num?)?.toInt();
+        final observedAt = DateTime.parse(currentWeather['time'] as String);
+        if (temperature == null &&
+            windSpeed == null &&
+            direction == null &&
+            weatherCode == null) {
+          throw const FormatException('실황 수치 없음');
+        }
 
         return LiveWeatherSnapshot(
-          observedAt: observedAt,
+          observedAt: observedAt.toLocal(),
           temperatureCelsius: temperature,
-          windSpeedMps: windSpeed ?? fallbackWeather?.averageWindSpeed,
-          windDirection: (currentWeather?['winddirection'] as num?)?.toInt() ??
-              fallbackWeather?.windDirection,
+          windSpeedMps: windSpeed,
+          windDirection: direction,
           weatherCode: weatherCode,
-          summary: fallbackSummary?.isNotEmpty == true
-              ? fallbackSummary!
-              : _weatherCodeLabel(weatherCode),
-          sourceLabel:
-              selectedSite == null ? '좌표 기준 실황' : '좌표 기준 실황 + 등록 비행장 참고',
+          summary: _weatherCodeLabel(weatherCode),
+          sourceLabel: 'Open-Meteo · 좌표 기준 실황',
         );
       }
     } catch (_) {
-      // 비행 중 화면에서는 조용한 fallback이 더 안전하다.
+      // 등록된 지점의 대체 자료는 실황과 구분해 반환한다.
     }
 
     return LiveWeatherSnapshot(
@@ -184,8 +187,8 @@ class LiveWeatherService {
           'wind_speed_unit': 'ms',
         },
       );
-      final response = await _client.get(uri);
-      if (response.statusCode < 400) {
+      final response = await _client.get(uri).timeout(_requestTimeout);
+      if (response.statusCode == 200) {
         final json =
             jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final hourly = json['hourly'] as Map<String, dynamic>?;
@@ -233,9 +236,8 @@ class LiveWeatherService {
                   index < temperatures.length ? temperatures[index] : null,
               windSpeedMps:
                   index < windSpeeds.length ? windSpeeds[index] : null,
-              windDirection: index < windDirections.length
-                  ? (windDirections[index] ?? 0)
-                  : 0,
+              windDirection:
+                  index < windDirections.length ? windDirections[index] : null,
               gustSpeedMps:
                   index < gustSpeeds.length ? gustSpeeds[index] : null,
               precipitationMm:
@@ -314,8 +316,8 @@ class LiveWeatherService {
           'wind_speed_unit': 'ms',
         },
       );
-      final response = await _client.get(uri);
-      if (response.statusCode < 400) {
+      final response = await _client.get(uri).timeout(_requestTimeout);
+      if (response.statusCode == 200) {
         final json =
             jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
         final daily = json['daily'] as Map<String, dynamic>?;
@@ -444,7 +446,10 @@ class LiveWeatherService {
     if ((windSpeedMps ?? 0) >= 6.0) {
       return '바람 강함';
     }
-    if ((windSpeedMps ?? 0) <= 2.0) {
+    if (windSpeedMps == null) {
+      return '풍속 정보 없음';
+    }
+    if (windSpeedMps <= 2.0) {
       return '바람 약함';
     }
     return '비행 참고 가능';
@@ -633,6 +638,7 @@ class LiveWeatherService {
     final directions = forecast
         .take(4)
         .map((item) => item.windDirection)
+        .whereType<int>()
         .where((item) => item >= 0)
         .toList(growable: false);
     if (directions.length < 2) {
@@ -704,7 +710,7 @@ class LiveWeatherService {
       final placemarks = await placemarkFromCoordinates(
         latitude,
         longitude,
-      );
+      ).timeout(const Duration(seconds: 2));
       if (placemarks.isEmpty) {
         return null;
       }

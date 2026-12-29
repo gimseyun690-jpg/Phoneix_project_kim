@@ -1815,14 +1815,18 @@ class _ForecastTile extends StatelessWidget {
             const SizedBox(height: 2),
             Row(
               children: [
-                Transform.rotate(
-                  angle: ((item.windDirection - 90) * math.pi) / 180,
-                  child: Icon(Icons.navigation_rounded, size: 15, color: muted),
-                ),
-                const SizedBox(width: 4),
+                if (item.windDirection != null) ...[
+                  Transform.rotate(
+                    angle: item.windDirection! * math.pi / 180,
+                    child: Icon(Icons.navigation_rounded, size: 15, color: muted),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Expanded(
                   child: Text(
-                    _shortHeading(item.windDirection),
+                    item.windDirection == null
+                        ? '풍향 미수신'
+                        : _shortHeading(item.windDirection!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -1949,15 +1953,17 @@ class _DailyForecastTile extends StatelessWidget {
             const SizedBox(height: 2),
             Row(
               children: [
-                Transform.rotate(
-                  angle: (((item.windDirection ?? 0) - 90) * math.pi) / 180,
-                  child: Icon(Icons.navigation_rounded, size: 15, color: muted),
-                ),
-                const SizedBox(width: 4),
+                if (item.windDirection != null) ...[
+                  Transform.rotate(
+                    angle: item.windDirection! * math.pi / 180,
+                    child: Icon(Icons.navigation_rounded, size: 15, color: muted),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 Expanded(
                   child: Text(
                     item.windDirection == null
-                        ? '풍향 준비 중'
+                        ? '풍향 미수신'
                         : _shortHeading(item.windDirection!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -2592,7 +2598,7 @@ String _formatPrecipitation(double? precipitationMm) {
 
 String _formatHeading(int? degrees) {
   if (degrees == null) {
-    return '정보 준비 중';
+    return '풍향 미수신';
   }
   final normalized = ((degrees % 360) + 360) % 360;
   return '${normalized.toStringAsFixed(0)}° ${_shortHeading(normalized)}';
