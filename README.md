@@ -22,6 +22,8 @@
 
 실제 기록을 재생해 보니 이륙을 기다린 시간도 기록에 들어 있었습니다. 그래서 **재생 시간과 이동 거리를 따로 계산**했습니다. 제자리에 있으면 시간이 흘러도 경로는 늘어나지 않습니다. 선회할 때는 카메라 방향을 유지해 어느 능선 옆을 도는지 놓치지 않도록 했습니다.
 
+비행 후 일지 작성 화면을 열면 기록 시간·이동 거리·최고 고도와 분석 요약이 초안에 자동으로 채워지고, 사용자는 후기와 사진을 더해 기기에 저장할 수 있습니다.
+
 ## AI와 작업한 방식
 
 제가 현장에서 들은 의견을 바탕으로 기능의 우선순위와 화면 흐름을 정해 명세를 작성했고, 코드 구현 대부분은 AI에 맡겼습니다. 3D 화면은 실제 비행 기록으로 이전 버전과 수정 버전을 비교하면서 현재 위치와 선회 경로가 더 잘 보이는 쪽을 골랐습니다. 이륙 대기 중 거리 표시와 선회 중 카메라 방향은 [자동 테스트](para_project/frontend/test/flight_analysis_replay_test.dart)로도 확인합니다.
@@ -38,7 +40,7 @@
 | --- | --- | --- |
 | 비행 전 | 지점을 선택하면 좌표로 Open-Meteo 예보를 조회합니다. | [KMZ 변환](para_project/frontend/tool/import_kmz_sites.py) · [지점 선택](para_project/frontend/lib/screens/site_list_screen.dart) · [날씨 조회](para_project/frontend/lib/core/live_weather_service.dart) |
 | 비행 중 | 네트워크 연결과 관계없이 위치와 고도를 기기에 기록합니다. | [기록 저장](para_project/frontend/lib/core/flight_record_manager.dart) · [위치 필터](para_project/frontend/lib/core/telemetry_filter.dart) |
-| 비행 후 | 기록 사이의 위치를 시간에 맞춰 계산하고 3D 지형 위에 표시합니다. | [재생 계산](para_project/frontend/lib/core/flight_analysis_replay.dart) · [3D 지도](para_project/frontend/lib/widgets/flight_analysis_3d_view.dart) |
+| 비행 후 | 기록 사이의 위치를 시간에 맞춰 계산하고 3D 지형 위에 표시합니다. | [재생 계산](para_project/frontend/lib/core/flight_analysis_replay.dart) · [3D 지도](para_project/frontend/lib/widgets/flight_analysis_3d_view.dart) · [비행일지 작성](para_project/frontend/lib/screens/flight_journal_composer_screen.dart) |
 
 ## Chrome에서 둘러보기
 
