@@ -123,7 +123,8 @@ class FlightAnalysisSummary {
           ),
         ],
         overview:
-            '${formatDuration(resolvedDuration)} 동안 비행을 기록했습니다. 경로 샘플이 적어 상세 분석은 참고용으로만 표시됩니다.',
+            '${formatDuration(resolvedDuration)} 동안 ${formatDistanceMeters(session.totalDistanceMeters)}를 이동했습니다. '
+            '기록된 최고 고도는 ${formatAltitudeMeters(session.maxAltitudeMeters)}입니다.',
         qualityNote: '기록 샘플이 적어 고도와 속도 흐름 해석은 제한적입니다.',
       );
     }
@@ -213,7 +214,6 @@ class FlightAnalysisSummary {
       resolvedDuration: resolvedDuration,
       highestPoint: highestPoint,
       totalAltitudeGainMeters: totalGain,
-      maxClimbRateMps: maxClimbRate,
     );
     final insights = _buildInsights(
       session: session,
@@ -326,21 +326,15 @@ class FlightAnalysisSummary {
     required Duration resolvedDuration,
     required FlightTrackPoint highestPoint,
     required double totalAltitudeGainMeters,
-    required double maxClimbRateMps,
   }) {
     final buffer = StringBuffer(
-      '${formatDuration(resolvedDuration)} 동안 ${formatDistanceMeters(session.totalDistanceMeters)} 이동했고 최고 ${formatAltitudeMeters(highestPoint.altitude)}까지 도달했습니다.',
+      '${formatDuration(resolvedDuration)} 동안 ${formatDistanceMeters(session.totalDistanceMeters)}를 이동했습니다. '
+      '${formatTime(highestPoint.timestamp)}에 최고 고도 ${formatAltitudeMeters(highestPoint.altitude)}를 기록했습니다.',
     );
 
     if (totalAltitudeGainMeters >= 120) {
       buffer.write(
         ' 누적 상승 고도는 ${formatAltitudeMeters(totalAltitudeGainMeters)} 정도로 기록됐습니다.',
-      );
-    }
-
-    if (maxClimbRateMps >= 1.5) {
-      buffer.write(
-        ' 가장 강한 상승은 ${formatTime(highestPoint.timestamp)} 전후에 나타났습니다.',
       );
     }
 

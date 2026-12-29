@@ -2,15 +2,16 @@
 
 **[▶ 57초 시연 보기](docs/demo/README.md)** · [프로젝트를 만든 이유와 개발 과정](../README.md) · [원본 MP4 다운로드](https://github.com/gimseyun690-jpg/Phoneix_project_kim/raw/refs/heads/main/para_project/docs/demo/flight-demo.mp4)
 
-동아리원이 활공장을 선택해 기상을 확인하고, 비행을 마친 뒤 기기에 저장된 경로와 고도 변화를 다시 보는 시제품입니다. Flutter 앱은 서버 없이 실행할 수 있습니다. FastAPI를 연결하면 예제 활공장별 기상 기준과 조종 수준에 따라 평가 근거를 비교할 수 있습니다.
+동아리원이 활공장을 선택해 기상을 확인하고, 비행을 마친 뒤 기기에 저장한 기록으로 경로와 고도 변화를 다시 보고 비행일지 초안을 작성하는 시제품입니다. Flutter 앱은 서버 없이 실행할 수 있습니다. FastAPI를 연결하면 예제 활공장별 기상 기준과 조종 수준에 따라 평가 근거를 비교할 수 있습니다.
 
-[![활공장 지도와 시간대별 예보, 3D 비행 경로 미리보기. 누르면 57초 무음 시연이 열립니다.](docs/demo/overview.webp)](docs/demo/README.md)
+[![시간대별 예보, 3D 비행 경로, 자동으로 채운 비행일지 초안. 누르면 57초 무음 시연이 열립니다.](docs/demo/overview.webp)](docs/demo/README.md)
 
 | 기능 | 코드에서 확인할 내용 |
 | --- | --- |
 | [활공장과 날씨](frontend/lib/screens/korea_maps_screen.dart) | [KMZ에서 변환한 지점](frontend/lib/core/kmz_site_catalog.dart)과 서버에 등록된 활공장을 구분해 좌표별 예보를 조회합니다. |
 | [비행 기록](frontend/lib/core/flight_record_manager.dart) | 위치와 고도를 기기에 저장하고 경로를 JSON 파일로 공유합니다. |
 | [리플레이](frontend/lib/widgets/flight_analysis_replay_section.dart) | 2D 경로를 재생하거나 Android에서 Mapbox 3D 지형과 자동 카메라를 사용합니다. |
+| [비행일지](frontend/lib/screens/flight_journal_composer_screen.dart) | 기록 시간과 거리, 최고 고도를 초안에 채웁니다. 현장 메모와 사진을 추가해 기기에 저장할 수 있습니다. |
 | [활공장 평가](backend/app/services/assessment.py) | FastAPI가 사이트별 기준, 저장된 기상 관측값, 조종 수준에 따라 점수와 사유를 계산합니다. |
 
 ## 앱만 실행하기
@@ -23,7 +24,7 @@ flutter pub get
 flutter run -d chrome
 ```
 
-기본 입력된 샘플 계정으로 **로그인 → 지도 → 활공장 검색**에 들어가 `사곡`을 검색합니다. 이름이 같은 세 지점의 풍향 메모를 비교하고 이름을 누르면 지도에서 시간대별 예보를 확인할 수 있습니다. 즐겨찾기에 추가하면 다음에는 홈에서 바로 열 수 있습니다.
+기본 입력된 샘플 계정으로 **로그인 → 지도 → 활공장 검색**에 들어가 `양평 패러밸리`를 찾습니다. 이름을 누르면 지도에서 현재 바람과 이후 세 시간의 예보를 비교할 수 있습니다. 즐겨찾기에 추가하면 다음에는 홈에서 바로 열 수 있습니다.
 
 Chrome은 2D로 동작합니다. **비행 → 저장된 비행 기록**에는 직접 기록한 경로가 표시됩니다. 샘플 계정에는 실제 비행 경로가 포함되지 않습니다. [Android 실행과 3D 설정](frontend/README.md)을 참고하세요.
 

@@ -46,7 +46,7 @@ class _FlightJournalComposerScreenState
   List<SiteSummary> _sites = [];
   List<FlightJournalMedia> _media = [];
   int? _selectedSiteId;
-  bool _shareToCommunity = true;
+  bool _shareToCommunity = false;
   CommunityVisibility _visibility = CommunityVisibility.siteOnly;
   String _summaryText = '';
   String _weatherSummary = '';
@@ -87,25 +87,21 @@ class _FlightJournalComposerScreenState
       final existingPost =
           widget.communityManager.findPostBySessionId(widget.sessionId);
 
-      final selectedSiteId = existingPost?.siteId ?? detail.session.siteId;
+      final selectedSiteId =
+          existingPost == null ? detail.session.siteId : existingPost.siteId;
       final selectedSite = _siteById(sites, selectedSiteId);
+      final session = detail.session;
+      final place = selectedSite?.name ?? session.siteName.trim();
+      final date = session.startedAt;
       final title = existingPost?.title ??
-          '${formatDate(detail.session.startedAt)} ${_resolvedSiteName(detail.session, selectedSite)} 비행일지';
+          ['${date.month}월 ${date.day}일', if (place.isNotEmpty) place, '비행일지']
+              .join(' ');
+      // 작성 시점의 예보를 과거 비행의 날씨로 기록하지 않는다.
+      final weatherSummary = existingPost?.weatherSummary ?? '';
+      final flyabilitySummary = existingPost?.flyabilitySummary ?? '';
       final summaryText = existingPost?.summaryText ??
-          _buildSummaryText(detail.session, analysis);
-      final weatherSummary =
-          existingPost?.weatherSummary ?? selectedSite?.weather.summary ?? '';
-      final flyabilitySummary = existingPost?.flyabilitySummary ??
-          selectedSite?.assessment.summaryText ??
-          '';
-      final body = existingPost?.body ??
-          _buildSuggestedBody(
-            session: detail.session,
-            analysis: analysis,
-            site: selectedSite,
-            weatherSummary: weatherSummary,
-            flyabilitySummary: flyabilitySummary,
-          );
+          '${formatDate(session.startedAt)} · ${analysis.overview}';
+      final body = existingPost?.body ?? analysis.overview;
 
       if (!mounted) {
         return;
@@ -121,7 +117,7 @@ class _FlightJournalComposerScreenState
         _sites = sites;
         _selectedSiteId = selectedSiteId;
         _shareToCommunity =
-            (existingPost?.visibility ?? CommunityVisibility.siteOnly) !=
+            (existingPost?.visibility ?? CommunityVisibility.private) !=
                 CommunityVisibility.private;
         _visibility = existingPost?.visibility == CommunityVisibility.private
             ? CommunityVisibility.siteOnly
@@ -157,51 +153,13 @@ class _FlightJournalComposerScreenState
     return null;
   }
 
-  String _resolvedSiteName(FlightSession session, SiteSummary? selectedSite) {
-    final siteName = selectedSite?.name ?? session.siteName.trim();
-    if (siteName.isNotEmpty) {
-      return siteName;
-    }
-    return '현장';
-  }
-
-  String _buildSummaryText(
-    FlightSession session,
-    FlightAnalysisSummary analysis,
-  ) {
-    final segments = <String>[
-      '${formatDate(session.startedAt)} 비행 기록',
-      '총 비행 시간 ${formatDuration(session.duration)}',
-      '총 이동 거리 ${formatDistanceMeters(session.totalDistanceMeters)}',
-      '최고 고도 ${formatAltitudeMeters(session.maxAltitudeMeters)}',
-      analysis.overview,
-    ];
-    return segments.join(' · ');
-  }
-
-  String _buildSuggestedBody({
-    required FlightSession session,
-    required FlightAnalysisSummary analysis,
-    required SiteSummary? site,
-    required String weatherSummary,
-    required String flyabilitySummary,
-  }) {
-    final lines = <String>[
-      '${_resolvedSiteName(session, site)}에서 ${formatDuration(session.duration)} 동안 비행했습니다.',
-      '총 이동 거리는 ${formatDistanceMeters(session.totalDistanceMeters)}, 최고 고도는 ${formatAltitudeMeters(session.maxAltitudeMeters)}였습니다.',
-      analysis.overview,
-    ];
-    if (weatherSummary.trim().isNotEmpty) {
-      lines.add('현장 날씨는 $weatherSummary 였습니다.');
-    }
-    if (flyabilitySummary.trim().isNotEmpty) {
-      lines.add('비행 참고 상태는 $flyabilitySummary');
-    }
-    if (session.memo.trim().isNotEmpty) {
-      lines.add('현장 메모: ${session.memo.trim()}');
-    }
-    lines.add('오늘 비행에서 느낀 점을 자유롭게 남겨보세요.');
-    return lines.join('\n\n');
+  void _insertMemo(String memo) {
+    final body = _bodyController.text.trimRight();
+    final text = [if (body.isNotEmpty) body, memo.trim()].join('\n\n');
+    _bodyController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   Future<void> _pickPhotos() async {
@@ -339,9 +297,8 @@ class _FlightJournalComposerScreenState
         durationSeconds: detail.session.durationSeconds,
         totalDistanceMeters: detail.session.totalDistanceMeters,
         maxAltitudeMeters: detail.session.maxAltitudeMeters,
-        weatherSummary: selectedSite?.weather.summary ?? _weatherSummary,
-        flyabilitySummary:
-            selectedSite?.assessment.summaryText ?? _flyabilitySummary,
+        weatherSummary: _weatherSummary,
+        flyabilitySummary: _flyabilitySummary,
         summaryText: _summaryText,
         media: _media,
       ),
@@ -410,15 +367,7 @@ class _FlightJournalComposerScreenState
 
     final detail = _sessionDetail!;
     final selectedSite = _currentSelectedSite();
-    final weatherSummary = selectedSite?.weather.summary ?? _weatherSummary;
-    final flyabilitySummary =
-        selectedSite?.assessment.summaryText ?? _flyabilitySummary;
-    final siteFeedCount = selectedSite == null
-        ? 0
-        : widget.communityManager.siteFeedCount(
-            siteId: selectedSite.id,
-            siteName: selectedSite.name,
-          );
+    final memo = detail.session.memo.trim();
 
     return Scaffold(
       appBar: AppBar(
@@ -448,7 +397,9 @@ class _FlightJournalComposerScreenState
             padding: const EdgeInsets.all(8),
             child: FilledButton.icon(
               onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.upload_rounded),
+              icon: Icon(_shareToCommunity
+                  ? Icons.upload_rounded
+                  : Icons.lock_outline_rounded),
               label: Text(
                 _saving
                     ? '저장 중...'
@@ -465,83 +416,15 @@ class _FlightJournalComposerScreenState
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
         children: [
-          _JournalSummaryHero(
-            session: detail.session,
-            summaryText: _summaryText,
-            weatherSummary: weatherSummary,
-            flyabilitySummary: flyabilitySummary,
-            existingPost: _existingPost != null,
-          ),
-          const SizedBox(height: 16),
+          _JournalSummaryHero(session: detail.session),
+          const SizedBox(height: 14),
           _SectionCard(
-            title: '게시 준비 흐름',
-            subtitle: '분석 내용에서 바로 이어서 작성할 수 있게 연결했습니다.',
+            title: _existingPost == null ? '비행일지 초안' : '비행일지 수정',
+            subtitle: _existingPost == null
+                ? '기록으로 채운 내용에 오늘 배운 점을 덧붙여 보세요.'
+                : '기존에 저장한 내용을 불러왔습니다.',
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    const _InfoChip(text: '자동 요약 완료'),
-                    _InfoChip(
-                      text: _media.isEmpty
-                          ? '사진 추가 가능'
-                          : '미디어 ${_media.length}개 연결됨',
-                    ),
-                    _InfoChip(
-                      text: selectedSite == null ? '이륙장 선택 필요' : '이륙장 연결됨',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  selectedSite == null
-                      ? '이륙장을 선택하면 해당 이륙장 피드에 바로 연결할 수 있습니다. 비행 요약은 이미 채워져 있으니 사진과 후기만 더해도 게시할 수 있습니다.'
-                      : '${selectedSite.name} 피드에 최근 비행일지 $siteFeedCount개가 올라와 있습니다. 사진을 추가해 현장 분위기와 함께 공유해 보세요.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        height: 1.45,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SectionCard(
-            title: '자동 생성 요약',
-            subtitle: '비행 기록에서 바로 가져온 핵심 정보입니다.',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _InfoChip(text: formatDate(detail.session.startedAt)),
-                    _InfoChip(
-                      text: formatDuration(detail.session.duration),
-                    ),
-                    _InfoChip(
-                      text: formatDistanceMeters(
-                          detail.session.totalDistanceMeters),
-                    ),
-                    _InfoChip(
-                      text:
-                          '최고 ${formatAltitudeMeters(detail.session.maxAltitudeMeters)}',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(_summaryText,
-                    style: Theme.of(context).textTheme.bodyMedium),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _SectionCard(
-            title: '비행일지 내용',
-            subtitle: '짧게 적어도 바로 게시할 수 있도록 구성했습니다.',
-            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
                   controller: _titleController,
@@ -553,21 +436,38 @@ class _FlightJournalComposerScreenState
                 const SizedBox(height: 14),
                 TextField(
                   controller: _bodyController,
-                  minLines: 6,
+                  style: const TextStyle(fontSize: 15, height: 1.55),
+                  minLines: 4,
                   maxLines: 10,
                   decoration: const InputDecoration(
-                    labelText: '느낀 점 / 후기',
+                    labelText: '비행 내용',
                     hintText: '비행 중 기억에 남은 장면이나 배운 점을 남겨보세요.',
                   ),
                 ),
-                const SizedBox(height: 14),
+                if (memo.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _bodyController,
+                      builder: (context, value, _) => TextButton.icon(
+                        icon: const Icon(Icons.note_add_outlined, size: 18),
+                        onPressed: value.text.contains(memo)
+                            ? null
+                            : () => _insertMemo(memo),
+                        label: Text(value.text.contains(memo)
+                            ? '현장 메모 추가됨'
+                            : '현장 메모 가져오기'),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _questionController,
                   minLines: 2,
                   maxLines: 4,
                   decoration: const InputDecoration(
-                    labelText: '질문',
-                    hintText: '다른 파일럿에게 묻고 싶은 점이 있다면 적어보세요.',
+                    labelText: '질문 (선택)',
+                    hintText: '다음 비행에서 확인하고 싶은 점은 무엇인가요?',
                   ),
                 ),
               ],
@@ -764,116 +664,63 @@ class _FlightJournalComposerScreenState
 }
 
 class _JournalSummaryHero extends StatelessWidget {
-  const _JournalSummaryHero({
-    required this.session,
-    required this.summaryText,
-    required this.weatherSummary,
-    required this.flyabilitySummary,
-    required this.existingPost,
-  });
-
+  const _JournalSummaryHero({required this.session});
   final FlightSession session;
-  final String summaryText;
-  final String weatherSummary;
-  final String flyabilitySummary;
-  final bool existingPost;
 
   @override
   Widget build(BuildContext context) {
+    final date = formatDate(session.startedAt).replaceAll('-', '. ');
+    final values = [
+      ('비행 시간', formatDuration(session.duration)),
+      ('이동 거리', formatDistanceMeters(session.totalDistanceMeters)),
+      ('최고 고도', formatAltitudeMeters(session.maxAltitudeMeters)),
+    ];
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 19),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF173845),
-            Color(0xFF2A6F80),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(24),
+        color: const Color(0xFF0F363C),
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (existingPost)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: const Text(
-                '이전에 작성한 비행일지 수정',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          if (existingPost) const SizedBox(height: 12),
-          Text(
-            session.displaySiteName,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  height: 1.2,
-                ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${formatDate(session.startedAt)} · ${session.displayRegion}',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white.withValues(alpha: 0.92),
-                ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            summaryText,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.white,
-                  height: 1.45,
-                ),
-          ),
-          if (weatherSummary.trim().isNotEmpty ||
-              flyabilitySummary.trim().isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (weatherSummary.trim().isNotEmpty)
-                  _HeroTag(text: weatherSummary),
-                if (flyabilitySummary.trim().isNotEmpty)
-                  _HeroTag(text: flyabilitySummary),
-              ],
-            ),
-          ],
+          Row(children: [
+            const Icon(Icons.check_circle_rounded,
+                size: 18, color: Color(0xff75e4ca)),
+            const SizedBox(width: 6),
+            const Expanded(
+                child: Text('비행 기록에서 자동 입력',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xff90efd8)))),
+            Text(date,
+                style: const TextStyle(fontSize: 12, color: Colors.white)),
+          ]),
+          const Divider(height: 28, color: Color(0x304DE3C2)),
+          Row(children: [
+            for (var i = 0; i < values.length; i++) ...[
+              if (i != 0) const SizedBox(width: 10),
+              Expanded(
+                  flex: i == 0 ? 12 : 10,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(values[i].$1,
+                            style: const TextStyle(
+                                fontSize: 13, color: Color(0xffc2dcde))),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(values[i].$2,
+                                style: const TextStyle(
+                                    fontSize: 21,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white))),
+                      ])),
+            ],
+          ]),
         ],
-      ),
-    );
-  }
-}
-
-class _HeroTag extends StatelessWidget {
-  const _HeroTag({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
       ),
     );
   }
@@ -926,33 +773,6 @@ class _SectionCard extends StatelessWidget {
             child,
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF334155),
-            ),
       ),
     );
   }
