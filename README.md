@@ -4,7 +4,7 @@
 
 **Android 앱 · 무음** · [구간별 설명](para_project/docs/demo/README.md) · [원본 MP4 다운로드](https://github.com/gimseyun690-jpg/Phoneix_project_kim/raw/refs/heads/main/para_project/docs/demo/flight-demo.mp4) · [앱 실행 방법](para_project/frontend/README.md)
 
-**00:00** 3D 비행 · **00:05** 활공장과 바람 · **00:24** 비행 기록 · **00:32** 3D 리플레이 · **00:49** 일지 초안
+**00:00** 3D 비행 · **00:05** 활공장과 바람 · **00:26** 비행 기록 · **00:30** 3D 리플레이 · **00:49** 일지 초안
 
 ## 한 시간 뒤에도 교육생이 비행할 수 있을까?
 
