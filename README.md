@@ -1,10 +1,10 @@
 # 패러글라이딩 브리핑 · 57초 시연
 
-[![활공장별 바람을 확인하고 실제 비행 경로를 3D로 재생한 뒤, 비행일지 초안을 여는 57초 무음 시연](para_project/docs/demo/flight-demo.webp)](para_project/docs/demo/README.md)
+[![3D 비행 장면으로 시작해 활공장별 바람, 실제 비행 기록과 비행일지 초안을 보여 주는 57초 무음 시연](para_project/docs/demo/flight-demo.webp)](para_project/docs/demo/README.md)
 
 **Android 앱 · 무음** · [구간별 설명](para_project/docs/demo/README.md) · [원본 MP4 다운로드](https://github.com/gimseyun690-jpg/Phoneix_project_kim/raw/refs/heads/main/para_project/docs/demo/flight-demo.mp4) · [앱 실행 방법](para_project/frontend/README.md)
 
-**00:05** 활공장과 바람 · **00:24** 비행 기록 · **00:32** 3D 리플레이 · **00:49** 일지 초안 자동 입력
+**00:00** 3D 비행 · **00:05** 활공장과 바람 · **00:24** 비행 기록 · **00:32** 3D 리플레이 · **00:49** 일지 초안
 
 ## 한 시간 뒤에도 교육생이 비행할 수 있을까?
 
